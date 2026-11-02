@@ -13,7 +13,7 @@
      visitor whose bookmark is older that a newer one is available; bump it
      alongside the badge in the footer and data-gradetally-version in
      bookmarklet.js when you ship a release. -->
-<meta name="gradetally-version" content="2.0"/>
+<meta name="gradetally-version" content="2.1"/>
 <!-- Umami Cloud (pageviews + custom events; free Hobby tier). The drag/copy
      handlers below call window.umami.track() when the library is present.
 
@@ -118,7 +118,7 @@
       "featureList": [
         "Edit an existing score and watch the projected grade update as you type",
         "Add hypothetical assignments that have not been graded yet",
-        "Weighted-category and total-points grading, detected or switched by hand",
+        "Weighted-category and total-points grading, with weighted shown first",
         "Letter grades on half-point cut-offs, so 92.5% is an A",
         "Runs entirely in the browser: no login, no account and no data sent",
         "Never changes the real grade - it only shows what a change would do"
@@ -454,7 +454,7 @@
   <div class="features">
     <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div><h3>Edit any score</h3><p>Change a score and your overall percent updates as you type.</p></div>
     <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div><h3>Add hypotheticals</h3><p>"What if I get 45/50 on the final?" Add a row and see the impact.</p></div>
-    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div><h3>Weighted or total</h3><p>Detects your grading mode, and you can switch it yourself. Category weights are editable.</p></div>
+    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div><h3>Weighted or total</h3><p>Opens on weighted, and you can switch to total points yourself. Category weights are editable.</p></div>
     <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></div><h3>Private by design</h3><p>No data leaves your tab. Refresh and it all disappears.</p></div>
   </div>
   <div class="demo-wrap" style="margin-top:16px">
@@ -472,7 +472,7 @@
     <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Can I use it on my phone or tablet?</h3><p><b>No.</b> GradeTally is a bookmarklet, and it needs a bookmarks bar to run from. That means a laptop or desktop.</p></div>    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Button opens a page instead of adding a bookmark</h3><p>You clicked instead of dragged. <b>Click-and-hold</b>, drag to the Bookmarks Bar, release.</p></div>
     <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> I don't see the Bookmarks Bar</h3><p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on Windows, or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on a Mac. Press it again to hide the bar.</p></div>
     <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg> Will this change my real grade?</h3><p><b>Never.</b> GradeTally edits only the copy on your screen. Nothing is sent back to StudentVUE.</p></div>
-    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg> Weighted or total: which do I use?</h3><p>GradeTally detects it for you. If it guesses wrong, switch it yourself. Both percentages are shown.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg> Weighted or total: which do I use?</h3><p>It opens on weighted whenever your class has category weights, since that is how a weighted class is graded. Switch to total points yourself if yours is graded that way. Both percentages are always shown.</p></div>
     <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> Does it need internet?</h3><p>No. The bookmarklet is self-contained and makes no network requests. It works offline once the gradebook has loaded.</p></div>
   </div>
   <div style="margin-top:14px;background:var(--muted);border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 28px"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div style="font-size:12.5px;line-height:1.55;color:var(--fg)"><b>Teacher or IT admin?</b> GradeTally reads the gradebook already open in your window, the same rows your browser rendered, and works out the scores and category weights from them locally. Nothing is sent anywhere.</div></div>
@@ -493,7 +493,7 @@
   </div>
 </div></section>
 <div class="credit"><div class="wrap">Made by <b>Vansh Agarwal</b></div></div>
-<footer><div class="wrap footer-row"><div><b style="color:var(--fg)">GradeTally</b> is a what-if calculator that reads the StudentVUE gradebook already on your screen. Not affiliated with, or endorsed by, Edupoint Educational Systems. <span style="border:1px solid var(--border-neutral);background:var(--muted);padding:1px 5px;border-radius:3px;font-size:10px">v2.0 · no backend · cookieless analytics</span></div><div><span>Install above, then open any <b>StudentVUE Grade Book</b> page</span></div></div></footer>
+<footer><div class="wrap footer-row"><div><b style="color:var(--fg)">GradeTally</b> is a what-if calculator that reads the StudentVUE gradebook already on your screen. Not affiliated with, or endorsed by, Edupoint Educational Systems. <span style="border:1px solid var(--border-neutral);background:var(--muted);padding:1px 5px;border-radius:3px;font-size:10px">v2.1 · no backend · cookieless analytics</span></div><div><span>Install above, then open any <b>StudentVUE Grade Book</b> page</span></div></div></footer>
 <script>
 (function(){
   /* The bookmarklet URL lives in the button's href attribute (set at build time),

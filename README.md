@@ -21,9 +21,17 @@ Two totals are always computed, and both appear in the panel header:
 - **Total points**: total earned divided by total possible.
 - **Weighted**: each category's own percentage, averaged by the category weights.
 
-The toggle picks which one drives the big number. On load GradeTally compares both
-against the grade StudentVUE is showing and defaults to whichever matches. A
-category with a 0 or blank weight is left out of the weighted total.
+The toggle picks which one drives the big number. It always opens on **weighted**
+whenever the class has any category weight, because a class graded by category is
+not graded by its raw point totals - showing total points as a default would
+overstate the grade. Total points is what you see only when you switch to it, or
+when the page carries no weights at all and weighted has nothing to compute from.
+A category with a 0 or blank weight is left out of the weighted total.
+
+The numbers are read from the **Points** column, not the **Score** column beside
+it. Synergy prints both, and they can disagree - a late penalty, extra credit, a
+rubric scaled to a different point value - and points are what the grade actually
+totals. Score is only read when the page has no Points column at all.
 
 The big number also carries a letter, and every cut-off sits on a half point:
 92.5% is an A, 89.5% an A-, and so on down the scale. That is deliberate — a
@@ -273,12 +281,19 @@ It is not in this repo. Each run writes `test-run*.html`; open one in a browser
 and it prints its assertions, ending in `ALL CHECKS PASSED` or a list of
 failures.
 
-The fixtures are hand-written shapes: `test-gradebook.html`, `-2` and `-3`,
-`test-empty.html` (a page with score-shaped prose and no gradebook - it must
-report zero rows), `test-foreign.html` (not the portal at all: the guide must
+The fixtures are hand-written shapes: `test-gradebook.html`, `-2`, `-3` and
+`-4`, `test-empty.html` (a page with score-shaped prose and no gradebook - it
+must report zero rows), `test-foreign.html` (not the portal at all: the guide must
 show and every gradebook section must stay hidden) and the built `index.html`
 itself, which is the densest score-shaped non-portal page there is - the parser
 once read four fake assignments and an 88% grade out of it.
+
+`test-gradebook-4.html` is the Score-versus-Points fixture: both columns are
+present and disagree, the page's own grade is the *total points* number, and the
+panel still has to open on weighted and read points. It also carries the one
+Points cell shape that had no fixture: `11.0000 Points Possible`, possible points
+with a label and no earned side, which must stay ungraded rather than reading as
+11 out of 11.
 
 **No fixture may be a real gradebook page.** A saved copy is a student's
 education record, so it stays out of this project entirely: every capture and
@@ -287,12 +302,12 @@ against real markup, capture it on your own account, reduce it to the
 structural skeleton with invented names, ids, host and scores, and never keep
 the capture itself.
 
-One shape in the parser has no fixture behind it any more. A probe of a live
-class showed the same Points cell written two ways: `10.00/10.0000` (earned over
-possible) and `11.0000 Points Possible` (possible points with a label, no earned
-side, no slash). One column, two shapes. An ungraded row has to come through
-both alike - present in the list, score box empty, possible points kept, and the
-grade unmoved - and a new fixture should cover it.
+A probe of a live class showed the same Points cell written two ways:
+`10.00/10.0000` (earned over possible) and `11.0000 Points Possible` (possible
+points with a label, no earned side, no slash). One column, two shapes. An
+ungraded row has to come through both alike - present in the list, score box
+empty, possible points kept, and the grade unmoved - which `test-gradebook-4.html`
+now covers.
 
 `node mk-runner.js` then collects every `test-run*.html` into `test-all.html` as
 iframes, which is the quickest way to read the whole suite in one go.

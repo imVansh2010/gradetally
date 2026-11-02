@@ -29,7 +29,7 @@ if(document.getElementById('gradetally-root')){
    data-gradetally-version. The landing page keeps its own copy in
    <meta name="gradetally-version">, and all three have to move together - see
    "Shipping an update" in the README. SITE is where a stale copy is replaced. */
-var GTVER='2.0';
+var GTVER='2.1';
 var SITE='https://gradetally.vercel.app/';
 
 /* =============================== helpers =============================== */
@@ -551,7 +551,7 @@ function scoreGrid(g){
       var hr=colRoles(g.rows[hi].texts), hasName=false, hasScore=false;
       for(var qi=0;qi<hr.length;qi++){
         if(hr[qi]==='name') hasName=true;
-        if(hr[qi]==='score'||hr[qi]==='possible') hasScore=true;
+        if(hr[qi]==='score'||hr[qi]==='points'||hr[qi]==='possible') hasScore=true;
       }
       hasMap=hasName&&hasScore;
     }
@@ -621,7 +621,11 @@ function colRoles(hdr){
     if(!t){ roles.push(null); continue; }
     if(/possible|out\s*of|points\s*possible|max\b|denominator/.test(t)) r='possible';
     else if(/categor|grading\s*type|\btype\b|measure/.test(t)) r='cat';
-    else if(/earned|received|score|points|mark|result|grade|percent|%/.test(t)) r='score';
+    /* "Points" is its own role, not another name for "Score": Synergy prints
+       both columns, and the two numbers can disagree. Points is the one the
+       grade is built from, so it must not be folded into the score column. */
+    else if(/\b(?:points?|pts)\b/.test(t)) r='points';
+    else if(/earned|received|score|mark|result|grade|percent|%/.test(t)) r='score';
     else if(/due|date|assigned|posted/.test(t)) r='date';
     else if(/assign|task|title|name|description|item/.test(t)) r='name';
     roles.push(r);
@@ -633,16 +637,52 @@ function colRoles(hdr){
 
 function parseAssignments(g, headerIdx, roles){
   var list=[], seen={}, current='';
-  var nameIdx=-1, catIdx=-1, scoreIdx=-1, possIdx=-1, scores=[], dateIdx={};
+  var nameIdx=-1, catIdx=-1, scoreIdx=-1, pointsIdx=-1, possIdx=-1, scores=[], dateIdx={};
   for(var i=0;i<roles.length;i++){
     if(roles[i]==='name'&&nameIdx<0) nameIdx=i;
     else if(roles[i]==='cat'&&catIdx<0) catIdx=i;
+    else if(roles[i]==='points'&&pointsIdx<0) pointsIdx=i;
     else if(roles[i]==='score') scores.push(i);
     else if(roles[i]==='possible'&&possIdx<0) possIdx=i;
     else if(roles[i]==='date') dateIdx[i]=1;
   }
   if(scores.length===1) scoreIdx=scores[0];
-  else if(scores.length>1){ scoreIdx=scores[0]; if(possIdx<0) possIdx=scores[1]; }
+  /* Two value columns and no Points Possible column: the second one is the
+     possible side only when neither column is the Points column. When Points is
+     on the page its own cell carries earned over possible, and pairing it with
+     the next column would read one assignment's points as another's.
+     (test-gradebook-2 is the "Score | Points Possible" shape.) */
+  else if(scores.length>1){ scoreIdx=scores[0]; if(possIdx<0&&pointsIdx<0) possIdx=scores[1]; }
+
+  /* The earned/possible pair one cell carries. A cell can be earned-over-
+     possible ("10.00/10.0000"), a bare number, a percent, or possible points
+     with a label and no earned side ("11.0000 Points Possible") - the last is
+     an ungraded row and must not read as 11 out of 11. */
+  function possibleBase(texts){
+    if(possIdx<0||possIdx>=texts.length) return null;
+    var pc=parseCell(texts[possIdx]);
+    var pv=isRatio(pc)?pc.possible:num(texts[possIdx]);
+    return (pv!==null&&pv>0)?pv:null;
+  }
+  function valuePair(texts,idx){
+    if(idx<0||idx>=texts.length) return null;
+    var raw=texts[idx];
+    if(!raw) return null;
+    if(/points?\s*possible|possible\s*points?/i.test(raw)){
+      var po=num(raw);
+      return (po!==null&&po>0)?{earned:null,possible:po}:null;
+    }
+    var pc=parseCell(raw), base=possibleBase(texts);
+    if(isRatio(pc)) return {earned:pc.earned,possible:pc.possible};
+    if(isPercent(pc)){
+      /* a percent only becomes points when we know what it is a percent of */
+      if(base!==null) return {earned:pc.percent/100*base,possible:base};
+      return {earned:pc.percent,possible:100};
+    }
+    var n=num(raw);
+    if(n===null||n<0) return null;
+    return {earned:n,possible:base};
+  }
 
   var start=headerIdx>=0?headerIdx+1:0;
   for(var r=start;r<g.rows.length;r++){
@@ -687,44 +727,43 @@ function parseAssignments(g, headerIdx, roles){
     if(!cat) cat=current;
     if(!cat) cat='Uncategorized';
 
-    /* ---- score ---- */
-    var earned=null, possible=null;
-    if(scoreIdx>=0&&scoreIdx<texts.length){
-      var ps=parseCell(texts[scoreIdx]);
-      if(isRatio(ps)){ earned=ps.earned; possible=ps.possible; }
-      else if(isPercent(ps)){
-        /* a percent only becomes points when we know what it is a percent of */
-        var basePv=(possIdx>=0&&possIdx<texts.length)?num(texts[possIdx]):null;
-        if(basePv!==null&&basePv>0){ possible=basePv; earned=ps.percent/100*basePv; }
-        else { earned=ps.percent; possible=100; }
+    /* ---- score ----
+       Synergy prints a Score column and a Points column side by side. The score
+       is the mark as it was entered; points are what the grade actually totals,
+       and the two can differ (a late penalty, extra credit, a rubric scaled to
+       a different point value). So the Points column wins whenever it carries a
+       value, and Score is only the fallback for a page with no Points column -
+       reading Score first is what made the panel disagree with the real grade. */
+    var earned=null, possible=null, partial=null;
+    var order=[];
+    if(pointsIdx>=0) order.push(pointsIdx);
+    if(scoreIdx>=0&&scoreIdx!==pointsIdx) order.push(scoreIdx);
+    for(var oi=0;oi<order.length&&earned===null;oi++){
+      var pair=valuePair(texts,order[oi]);
+      if(!pair) continue;
+      if(possible===null&&pair.possible>0) possible=pair.possible;
+      if(pair.earned===null) continue;
+      if(pair.possible>0){ earned=pair.earned; possible=pair.possible; break; }
+      if(!partial) partial=pair;
+    }
+    if(earned===null&&partial){
+      earned=partial.earned; possible=partial.possible;
+      /* a bare Points cell with no Points Possible column: the Score cell is
+         where the possible side is written */
+      if(!(possible>0)&&scoreIdx>=0&&scoreIdx!==pointsIdx){
+        var alt=valuePair(texts,scoreIdx);
+        if(alt&&alt.possible>0) possible=alt.possible;
       }
     }
-    if(earned===null&&scoreIdx>=0&&possIdx>=0){
-      /* Synergy's "Points" column reads "10.00/10.0000" (earned/possible), so a
-         plain digit scrape would mangle it into 10.0010. Take the ratio's own
-         possible when that is what the cell is. */
-      var possCell=parseCell(texts[possIdx]);
-      var pv=isRatio(possCell)?possCell.possible:num(texts[possIdx]);
-      if(pv!==null&&pv>0){
-        possible=pv;
-        var sv=num(texts[scoreIdx]);
-        if(sv!==null) earned=sv;
-        else{
-          var ps2=parseCell(texts[scoreIdx]);
-          if(isPercent(ps2)) earned=ps2.percent/100*pv;
-          else if(isRatio(ps2)){ earned=ps2.earned; possible=ps2.possible; }
-        }
-      }
-    }
-    if(earned===null&&possIdx>=0&&possIdx<texts.length&&scoreIdx<0){
-      var pv2=num(texts[possIdx]);
-      if(pv2!==null&&pv2>0) possible=pv2;
+    if(!(possible>0)){
+      var pb=possibleBase(texts);
+      if(pb!==null) possible=pb;
     }
     if(earned===null){
       /* scan the remaining cells for anything that reads like a score */
       var cands=[];
       for(var c2=0;c2<texts.length;c2++){
-        if(c2===catIdx||c2===nameIdx||dateIdx[c2]) continue;
+        if(c2===catIdx||c2===nameIdx||c2===pointsIdx||dateIdx[c2]) continue;
         var p3=parseCell(texts[c2]);
         if(isValue(p3)) cands.push(p3);
       }
@@ -742,7 +781,7 @@ function parseAssignments(g, headerIdx, roles){
       /* last resort: two plain numbers side by side (Earned, Points Possible) */
       var plain=[];
       for(var np=0;np<texts.length;np++){
-        if(np===catIdx||np===nameIdx||dateIdx[np]) continue;
+        if(np===catIdx||np===nameIdx||np===pointsIdx||dateIdx[np]) continue;
         var ptx=texts[np];
         if(!ptx||ptx.length>8) continue;
         var pnum=num(ptx);
@@ -1439,48 +1478,26 @@ function parseAll(){
   var w=isListPage?{weights:{},source:'none',rows:0,sum:0}:findWeights(docs);
   var course=isListPage?'':findCourse(docs);
 
-  /* decide the grading mode */
-  var tE=0,tP=0;
-  for(var i=0;i<list.length;i++){
-    if(!gradedRow(list[i])) continue;
-    tE+=Number(list[i].earned)||0; tP+=Number(list[i].possible)||0;
+  /* The panel always opens on weighted. It used to compare both totals with the
+     grade StudentVUE was showing and open on whichever matched, which meant a
+     class whose categories differ from its point totals (or a single maths fit
+     that happened to land on the other side) opened on total points and showed
+     a number the class is not graded by - false hope from the first frame.
+     Weighted is the default whenever there is any category weight to weight by.
+     Total points is what you see only when you pick it, or when the page has no
+     weights at all and weighted has nothing to compute from. */
+  var hasWeight=false;
+  for(var k in w.weights){
+    if(Object.prototype.hasOwnProperty.call(w.weights,k)&&(Number(w.weights[k])||0)>0){ hasWeight=true; break; }
   }
-  var totalPct=tP>0?tE/tP*100:null;
-  var wKeys=[];
-  for(var k in w.weights){ if(Object.prototype.hasOwnProperty.call(w.weights,k)) wKeys.push(k); }
-  var weightedPct=null;
-  if(wKeys.length&&list.length){
-    var byCat={};
-    for(var i2=0;i2<list.length;i2++){
-      var c=list[i2].category||'Uncategorized';
-      if(!byCat[c]) byCat[c]={e:0,p:0};
-      if(!gradedRow(list[i2])) continue;
-      byCat[c].e+=Number(list[i2].earned)||0; byCat[c].p+=Number(list[i2].possible)||0;
-    }
-    var sumW=0,wSum=0;
-    for(var k2 in byCat){
-      if(!Object.prototype.hasOwnProperty.call(byCat,k2)) continue;
-      var wt=Number(w.weights[k2])||0;
-      var dd=byCat[k2];
-      if(dd.p>0&&wt>0){ sumW+=wt; wSum+=(dd.e/dd.p)*wt; }
-    }
-    if(sumW>0) weightedPct=wSum/sumW*100;
-  }
-  var mode='total';
-  if(weightedPct!==null&&totalPct!==null){
-    if(grade&&isFinite(grade.value)){
-      mode=Math.abs(weightedPct-grade.value)<=Math.abs(totalPct-grade.value)?'weighted':'total';
-    }else mode=wKeys.length>=2?'weighted':'total';
-  }else if(weightedPct!==null&&wKeys.length>=2){
-    mode='weighted';
-  }
+  var mode=hasWeight?'weighted':'total';
 
   return {
     assignments:list,
     weights:w.weights,
     weightSource:w.source,
     weightSum:w.sum,
-    modeGuess:mode,
+    modeDefault:mode,
     originalPct:grade&&isFinite(grade.value)?grade.value:null,
     gradeInfo:grade,
     courseTitle:course,
@@ -1498,7 +1515,7 @@ function run(){
 
   /* ---------- state ---------- */
   var state={
-    list:[], weights:{}, mode:'total', original:null, found:false, open:false,
+    list:[], weights:{}, mode:'total', modePicked:false, original:null, found:false, open:false,
     dirty:false, course:'', onSV:true, meta:{}, pendingRow:null, classList:[]
   };
 
@@ -1923,7 +1940,10 @@ function run(){
       if(!(c in state.weights)) state.weights[c]=0;
     }
     if(!Object.keys(state.weights).length) state.weights={'Uncategorized':0};
-    state.mode=p.modeGuess;
+    /* A rescan - the page repainted, or the portal swapped a class in over
+       AJAX - must not undo a mode the user picked by hand. Only a fresh open
+       of the panel re-decides it, and that decision is always weighted. */
+    if(!state.modePicked) state.mode=p.modeDefault;
     state.original=p.originalPct;
     state.course=p.courseTitle||'';
     state.classList=p.classList||[];
@@ -2456,7 +2476,7 @@ function run(){
     e.stopPropagation();
     if(act==='close'){ closePanel(); return; }
     if(act==='expand'){ expand(); return; }
-    if(act==='mode'){ state.mode=hit.getAttribute('data-mode'); paint(); return; }
+    if(act==='mode'){ state.mode=hit.getAttribute('data-mode'); state.modePicked=true; paint(); return; }
     if(act==='rescan'){
       if(state.dirty&&!window.confirm('Re-read the page and discard your edits?')) return;
       rescan(false);
