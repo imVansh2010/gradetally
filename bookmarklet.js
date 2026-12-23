@@ -24,12 +24,10 @@ if(document.getElementById('gradetally-root')){
   return;
 }
 
-/* Version and home page. GTVER is the only version string in this file: it
-   labels the panel footer and is stamped on the panel root as
-   data-gradetally-version. The landing page keeps its own copy in
-   <meta name="gradetally-version">, and all three have to move together - see
-   "Shipping an update" in the README. SITE is where a stale copy is replaced. */
-var GTVER='2.1';
+/* GTVER is the one place the version is written. It labels the panel footer, is
+   stamped on the panel root as data-gradetally-version, and build.js copies it
+   into the landing page. SITE is where a stale copy is replaced. */
+var GTVER='2.2';
 var SITE='https://gradetally.vercel.app/';
 
 /* =============================== helpers =============================== */
@@ -98,7 +96,8 @@ function shown(el){
 var STATUS_RE=/not\s*graded|ungraded|excused|exempt|absent|missing|dropped|incomplete|no\s*score|not\s*counted|n\/a|work\s*in\s*progress|\bwip\b/i;
 
 function parseCell(raw){
-  var s=norm(raw);
+  /* "1,000 / 1,200": without this the ratio below matches "000 / 1" */
+  var s=norm(raw).replace(/(\d),(?=\d{3}(?!\d))/g,'$1');
   if(!s) return null;
   /* "27 / 30", "27/30", "27 of 30", "27 out of 30", also "27 / 30 (90%)" */
   var m;
@@ -131,7 +130,7 @@ function parseCell(raw){
 function isRatio(p){ return p&&p.kind==='ratio'; }
 function isPercent(p){ return p&&p.kind==='percent'; }
 function isValue(p){ return isRatio(p)||isPercent(p); }
-function looksRound(n){ return n>0&&(n%5===0||n%10===0||n===100); }
+function looksRound(n){ return n>0&&n%5===0; }
 
 function cleanCat(s){
   var t=norm(s);
@@ -182,16 +181,8 @@ function directRows(t){
   }
   return out;
 }
-function directCells(tr){
-  var out=[], all;
-  try{ all=tr.querySelectorAll('th,td'); }catch(e){ return out; }
-  for(var i=0;i<all.length;i++){
-    var owner=null;
-    try{ owner=all[i].closest('tr'); }catch(e){ owner=null; }
-    if(owner===tr) out.push(all[i]);
-  }
-  return out;
-}
+/* tr.cells is the row's own th/td children, so nested tables are left out */
+function directCells(tr){ return Array.prototype.slice.call(tr.cells||[]); }
 function nestDepth(el){
   var d=0, p=el;
   while(p){
@@ -357,21 +348,8 @@ function rowAncestorOf(el,doc){
   return null;
 }
 function cellsOfRow(row){
-  var out=[], i, all;
-  var tag=row.tagName?row.tagName.toLowerCase():'';
-  if(tag==='tr'){
-    try{ all=row.querySelectorAll('th,td'); }catch(e){ return out; }
-    for(i=0;i<all.length;i++){
-      var owner=null;
-      try{ owner=all[i].closest('tr'); }catch(e){ owner=null; }
-      if(owner===row) out.push(all[i]);
-    }
-    return out;
-  }
-  var kids=row.children;
-  if(!kids) return out;
-  for(i=0;i<kids.length;i++) out.push(kids[i]);
-  return out;
+  if(String(row.tagName).toLowerCase()==='tr') return directCells(row);
+  return Array.prototype.slice.call(row.children||[]);
 }
 function modeOf(list){
   var counts={}, bestV=null, bestN=0;
@@ -684,9 +662,15 @@ function parseAssignments(g, headerIdx, roles){
     return {earned:n,possible:base};
   }
 
+  /* The column the grade is read from is also where a dropped score is marked:
+     "Dropped" alone, or beside the points. No word boundary in the test, because
+     "10.0000" and a "Dropped" label next to it can read as one word. */
+  var gradeIdx=pointsIdx>=0?pointsIdx:scoreIdx;
+
   var start=headerIdx>=0?headerIdx+1:0;
   for(var r=start;r<g.rows.length;r++){
     var row=g.rows[r], texts=row.texts, nonEmpty=[];
+    var dropped=gradeIdx>=0&&/dropped/i.test(texts[gradeIdx]||'');
     for(var z=0;z<texts.length;z++){ if(texts[z]) nonEmpty.push(z); }
     if(!nonEmpty.length) continue;
 
@@ -726,6 +710,12 @@ function parseAssignments(g, headerIdx, roles){
     if(catIdx>=0&&catIdx<texts.length) cat=cleanCat(texts[catIdx]);
     if(!cat) cat=current;
     if(!cat) cat='Uncategorized';
+
+    /* the word has done its job; what is left of the cell is just the points */
+    if(dropped){
+      texts=texts.slice();
+      texts[gradeIdx]=norm(texts[gradeIdx].replace(/[\s(\[*\-]*dropped[\s)\]*:\-]*/ig,' '));
+    }
 
     /* ---- score ----
        Synergy prints a Score column and a Points column side by side. The score
@@ -810,7 +800,7 @@ function parseAssignments(g, headerIdx, roles){
       var ikey='#'+r;
       if(seen[ikey]) continue;
       seen[ikey]=1;
-      list.push({name:name,category:cat,earned:null,possible:(possible>0?possible:null),ungraded:true,hypothetical:false});
+      list.push({name:name,category:cat,earned:null,possible:(possible>0?possible:null),ungraded:true,dropped:dropped,hypothetical:false});
       continue;
     }
     if(!(possible>0)||possible>100000) continue;
@@ -819,7 +809,7 @@ function parseAssignments(g, headerIdx, roles){
     var key='#'+r;                      /* same reasoning as ikey above */
     if(seen[key]) continue;
     seen[key]=1;
-    list.push({name:name,category:cat,earned:earned,possible:possible,ungraded:false,hypothetical:false});
+    list.push({name:name,category:cat,earned:earned,possible:possible,ungraded:false,dropped:dropped,hypothetical:false});
   }
   return list;
 }
@@ -879,7 +869,7 @@ function findGrade(docs){
 /* ========================= category weight lookup ========================= */
 
 function findWeights(docs){
-  var out={}, source='none', rows=0;
+  var out={}, source='none';
   function addAll(local){
     for(var k in local){
       if(Object.prototype.hasOwnProperty.call(local,k)) out[k]=local[k];
@@ -923,7 +913,7 @@ function findWeights(docs){
         name=cleanCat(name);
         if(name&&!(name in local)){ local[name]=w.v; n++; }
       }
-      if(n){ addAll(local); source='table'; rows+=n; }
+      if(n){ addAll(local); source='table'; }
     }
   }
   /* secondary: "Homework - 30%" written as text in a block labelled weights */
@@ -945,13 +935,11 @@ function findWeights(docs){
           if(/^(weight|total|categor)/i.test(nm)) continue;
           if(!(nm in local2)){ local2[nm]=wv; cnt++; }
         }
-        if(cnt>=2){ addAll(local2); source='text'; rows+=cnt; break; }
+        if(cnt>=2){ addAll(local2); source='text'; break; }
       }
     }
   }
-  var sum=0;
-  for(var k in out){ if(Object.prototype.hasOwnProperty.call(out,k)) sum+=out[k]; }
-  return {weights:out,source:source,rows:rows,sum:r2(sum)};
+  return {weights:out,source:source};
 }
 
 /* ============================ course heading ============================ */
@@ -1281,7 +1269,6 @@ function findCourse(docs){
        exactly how the student's own name used to end up in this header. */
     var raw=koCall(F,'SelectedClassName');
     raw=norm(raw===null?'':String(raw)).replace(/&nbsp;/g,'').trim();
-    if(raw==='&nbsp;') raw='';
     var cls=currentClassItem();
     if(!raw) raw=norm(koCall(cls,'Name')||'');
     if(raw==='&nbsp;') raw='';
@@ -1386,9 +1373,10 @@ function parseClassList(doc){
 /* An assignment counts toward the grade only once it has a score. An empty
    score box means "not graded yet", not zero: a teacher posting work without a
    mark, or a what-if row you have not filled in, must never drag the grade down
-   and must never inflate the point totals either. */
+   and must never inflate the point totals either. A score the teacher dropped
+   does not count at all, whatever it is. */
 function gradedRow(a){
-  if(!a) return false;
+  if(!a||a.dropped) return false;
   var e=a.earned;
   if(e===null||e===undefined||e==='') return false;
   return isFinite(Number(e))&&Number(a.possible)>0;
@@ -1475,7 +1463,7 @@ function parseAll(){
   for(var d3=0;d3<docs.length;d3++) classList=classList.concat(parseClassList(docs[d3]));
   var isListPage=classList.length>=2;   /* one row could be anything; a schedule is not */
   var grade=isListPage?null:findGrade(docs);
-  var w=isListPage?{weights:{},source:'none',rows:0,sum:0}:findWeights(docs);
+  var w=isListPage?{weights:{},source:'none'}:findWeights(docs);
   var course=isListPage?'':findCourse(docs);
 
   /* The panel always opens on weighted. It used to compare both totals with the
@@ -1496,10 +1484,8 @@ function parseAll(){
     assignments:list,
     weights:w.weights,
     weightSource:w.source,
-    weightSum:w.sum,
     modeDefault:mode,
     originalPct:grade&&isFinite(grade.value)?grade.value:null,
-    gradeInfo:grade,
     courseTitle:course,
     classList:classList,
     onSV:looksLikeStudentVue(),
@@ -1519,7 +1505,6 @@ function run(){
     dirty:false, course:'', onSV:true, meta:{}, pendingRow:null, classList:[]
   };
 
-  var docs=collectDocs();
   var host=document.createElement('div');
   host.id='gradetally-root';
   /* vertically centred rather than pinned to the top corner, and capped to the
@@ -1659,6 +1644,16 @@ function run(){
     '.gt-tbl td.n input{text-align:center}',
     '.gt-tbl tr.hypo td{background:#f0fdfa}',
     '.gt-tbl tr.hypo td:first-child{box-shadow:inset 3px 0 0 #0d9488}',
+    /* a dropped row keeps its score on show, struck out, so it is clear why the
+       grade ignores it */
+    '.gt-nm{display:flex;align-items:center;gap:6px}',
+    '.gt-drop{flex:0 0 auto;font-size:9.5px;font-weight:700;letter-spacing:.03em;color:#475569;background:#e8eef0;border-radius:5px;padding:3px 6px}',
+    '.gt-inc{flex:0 0 auto;height:22px;padding:0 8px;border-radius:6px;font-size:10px}',
+    /* no room for all three: the button goes under the name, and the struck-out
+       score already says it is dropped */
+    '@media (max-width:480px){.gt-drop{display:none}.gt-nm{flex-wrap:wrap}.gt-nm input.gt-i{flex:1 1 100%}}',
+    '.gt-tbl tr.drop input,.gt-tbl tr.drop select{color:#64748b;background:#f8fafa}',
+    '.gt-tbl tr.drop td.sc input{text-decoration:line-through}',
     '.gt-tbl td.cat{width:118px}',
     '.gt-tbl td.sc{width:76px}',
     '.gt-tbl td.rm{width:30px}',
@@ -1903,7 +1898,7 @@ function run(){
       '</section>',
     '</div>',
     '<div class="gt-ft">',
-      '<small>v'+GTVER+' &middot; Local only &mdash; nothing is saved or sent.</small>',
+      '<small>v'+GTVER+' &middot; Runs in this tab. Nothing is saved or sent.</small>',
       '<span class="gt-fr">',
         '<a class="gt-upd" href="'+SITE+'" target="_blank" rel="noopener noreferrer" title="Open the site and drag the GradeTally button onto your bookmarks bar again to replace this copy.">Not working? Update it</a>',
         '<i class="gt-sep"></i>',
@@ -1927,12 +1922,11 @@ function run(){
   shadow.appendChild(mini);
 
   function q(id){ return shadow.getElementById(id); }
-  function all(sel,root){ return Array.prototype.slice.call((root||shadow).querySelectorAll(sel)); }
 
   /* ---------------------------- data plumbing ---------------------------- */
 
   function applyParsed(p){
-    state.list=p.assignments.map(function(a){ return {name:a.name,category:a.category,earned:a.earned,possible:a.possible,ungraded:!!a.ungraded,hypothetical:false}; });
+    state.list=p.assignments.map(function(a){ return {name:a.name,category:a.category,earned:a.earned,possible:a.possible,ungraded:!!a.ungraded,dropped:!!a.dropped,droppable:!!a.dropped,hypothetical:false}; });
     state.weights={};
     for(var k in p.weights){ if(Object.prototype.hasOwnProperty.call(p.weights,k)) state.weights[k]=p.weights[k]; }
     for(var i=0;i<state.list.length;i++){
@@ -1949,7 +1943,6 @@ function run(){
     state.classList=p.classList||[];
     state.found=state.list.length>0;
     state.meta=p.meta||{};
-    state.gradeInfo=p.gradeInfo||null;
     state.weightSource=p.weightSource||'none';
     state.onSV=p.onSV!==false;
     /* Off the portal there is no gradebook to read, so nothing a page contains
@@ -1962,7 +1955,6 @@ function run(){
       state.weights={'Uncategorized':0};
       state.original=null;
       state.found=false;
-      state.gradeInfo=null;
       state.course='';
     }
     /* "A class is open" has to mean the portal actually named one. Synergy's
@@ -2048,10 +2040,11 @@ function run(){
        used to sit here restated the counts and the grade box below it. */
     var note='';
     if(showGrade){
-      if(state.weightSource==='none'){
-        note='<b>No category weights on this page.</b> Grading on total points. Open Categories to enter weights.';
-      }else if(state.mode==='weighted'&&c.enteredTotal<=0){
-        note='<b>Category weights are all zero.</b> Weighted mode falls back to total points &mdash; type weights under Categories to use it.';
+      /* judged on what is typed now, so entering weights clears it */
+      if(c.enteredTotal<=0&&state.weightSource==='none'){
+        note='<b>No category weights on this page,</b> so this is graded on total points. If you know the weights, type them in under Categories.';
+      }else if(c.enteredTotal<=0&&state.mode==='weighted'){
+        note='<b>Every category weight is zero,</b> so this is graded on total points. Type weights in under Categories to change that.';
       }
     }
     var noteEl=q('gt-note');
@@ -2070,18 +2063,19 @@ function run(){
     /* big number */
     var pctEl=q('gt-pct'), letEl=q('gt-letter');
     var col=colorFor(shownPct);
-    var pctText=(shownPct===null||!isFinite(shownPct))?'\u2014':r2(shownPct).toFixed(2)+'%';
-    if(lastPctText!==null&&lastPctText!==pctText){
+    var nowText=pctText(shownPct);
+    if(lastPctText!==null&&lastPctText!==nowText){
       pctEl.classList.remove('gt-pop');
       void pctEl.offsetWidth;          /* force a reflow so the pop restarts */
       pctEl.classList.add('gt-pop');
     }
-    lastPctText=pctText;
-    pctEl.textContent=pctText;
+    lastPctText=nowText;
+    pctEl.textContent=nowText;
     pctEl.style.color=col;
     letEl.textContent=letterFor(shownPct);
     letEl.style.color=col;
-    q('gt-pts').textContent=(state.found?r2(c.earned)+' / '+r2(c.possible)+' points':'');
+    var nDrop=state.list.filter(function(a){ return a.dropped; }).length;
+    q('gt-pts').textContent=state.found?r2(c.earned)+' / '+r2(c.possible)+' points'+(nDrop?' \u00b7 '+nDrop+' dropped':''):'';
 
     /* delta vs StudentVUE */
     var dEl=q('gt-delta');
@@ -2099,9 +2093,9 @@ function run(){
     }
 
     /* detail list */
-    q('gt-orig').textContent=state.original===null?'not found':r2(state.original).toFixed(2)+'%';
-    q('gt-tp').textContent=c.totalPct===null?'\u2014':r2(c.totalPct).toFixed(2)+'%';
-    q('gt-wp').textContent=c.weightedPct===null?'\u2014':r2(c.weightedPct).toFixed(2)+'%';
+    q('gt-orig').textContent=state.original===null?'not found':pctText(state.original);
+    q('gt-tp').textContent=pctText(c.totalPct);
+    q('gt-wp').textContent=pctText(c.weightedPct);
     q('gt-cnt2').textContent=String(state.list.length);
 
     /* mode pressed states */
@@ -2178,9 +2172,11 @@ function run(){
         '<em data-catpct="'+esc(name)+'">&mdash;</em>';
       wl.appendChild(row);
     }
-    var sel=q('gt-c');
+    /* rebuilt on every render, so put the user's choice back afterwards */
+    var sel=q('gt-c'), kept=sel.value;
     var opts=cats.map(function(n){ return '<option value="'+esc(n)+'">'+esc(n)+'</option>'; }).join('');
     sel.innerHTML=opts+'<option value="__new__">+ New category&hellip;</option>';
+    if(cats.indexOf(kept)>=0) sel.value=kept;
   }
 
   function renderRows(){
@@ -2194,12 +2190,16 @@ function run(){
       var a=state.list[i];
       var tr=document.createElement('tr');
       if(a.hypothetical) tr.className='hypo';
+      if(a.dropped) tr.className='drop';
       tr.setAttribute('data-i',String(i));
       var opts=names.map(function(n){
         return '<option value="'+esc(n)+'"'+(n===a.category?' selected':'')+'>'+esc(n)+'</option>';
       }).join('');
       tr.innerHTML=
-        '<td><input class="gt-i" data-f="name" value="'+esc(a.name)+'" maxlength="90"></td>'+
+        '<td><div class="gt-nm"><input class="gt-i" data-f="name" value="'+esc(a.name)+'" maxlength="90">'+
+          (a.dropped?'<span class="gt-drop" title="StudentVUE marks this score as dropped, so it is left out of the grade.">Dropped</span>':'')+
+          /* droppable outlives dropped, so an included row can be put back */
+          (a.droppable?'<button class="gt-btn gt-inc" data-act="drop" title="'+(a.dropped?'Count this score in the projected grade':'Leave this score out again')+'">'+(a.dropped?'Include':'Drop')+'</button>':'')+'</div></td>'+
         '<td class="cat"><select class="gt-i" data-f="category">'+opts+'<option value="__new__">+ New&hellip;</option></select></td>'+
         /* step="any": real StudentVUE points carry four decimals ("10.0000"),
            and a fixed step flags those values as invalid. A blank score must
@@ -2312,6 +2312,9 @@ function run(){
              animation:host.style.animation};
     shell.classList.add('gt-fold');
     setTimeout(function(){
+      folding=false;
+      /* closed while it was folding: leave it to closePanel */
+      if(host.getAttribute('data-closing')) return;
       shell.classList.remove('gt-fold');
       shell.hidden=true;
       /* The move happens only now, with the shell already invisible. Re-anchor
@@ -2320,7 +2323,7 @@ function run(){
       pinCorner();
       host.style.width='auto';
       mini.hidden=false;
-      collapsed=true; folding=false;
+      collapsed=true;
     },190);
   }
 
@@ -2396,13 +2399,11 @@ function run(){
     setTimeout(finish,300);
   }
 
+  function countText(){ var n=state.list.length; return n+' assignment'+(n===1?'':'s'); }
   function rescan(quiet){
-    var p=parseAll();
-    var had=state.found;
-    applyParsed(p);
+    applyParsed(parseAll());
     renderAll();
-    if(!quiet) toast(!state.onSV?'Still not on StudentVUE.':(state.found?('Re-read '+state.list.length+' assignments.'):'No assignment table found.'));
-    return had;
+    if(!quiet) toast(!state.onSV?'Still not on StudentVUE.':(state.found?('Re-read '+countText()+'.'):'No assignment table found.'));
   }
 
   /* `row` is the assignment the new category is for, or null when it comes from
@@ -2422,26 +2423,21 @@ function run(){
     var name=cleanCat(q('gt-nci').value);
     if(!name){ closeNewCat(); return; }
     if(!(name in state.weights)) state.weights[name]=0;
-    if(state.pendingRow) state.pendingRow.category=name;
+    var row=state.pendingRow;
+    if(row) row.category=name;
     state.dirty=true;
     closeNewCat();
     renderAll();
+    /* no row asked for it, so it is for the assignment about to be added */
+    if(!row) q('gt-c').value=name;
   }
 
   function addAssignment(){
     var name=norm(q('gt-n').value)||'New assignment';
     var cat=q('gt-c').value;
-    if(cat==='__new__'){
-      askNewCat(null);
-      /* the same reset as a row's select: a cancelled add must not leave the
-         chooser stuck on "+ New category…" */
-      var firstCat=catNames()[0];
-      if(firstCat) q('gt-c').value=firstCat;
-      return;
-    }
     var earned=num(q('gt-e').value);
     var possible=num(q('gt-p').value);
-    if(possible===null||possible<=0){ toast('Enter a "Possible" value above 0.'); return; }
+    if(possible===null||possible<=0){ toast('Fill in "Out of" with a number above 0.'); return; }
     /* A blank score is "not graded yet", exactly as it is for a parsed row: the
        row joins the list without touching the grade until a score is typed. */
     if(!(cat in state.weights)) state.weights[cat]=0;
@@ -2484,7 +2480,8 @@ function run(){
     }
     if(act==='reset'){
       if(state.dirty&&!window.confirm('Discard all of your edits?')) return;
-      rescan(false);
+      state.modePicked=false;
+      rescan(true);
       toast('Reset to what StudentVUE shows.');
       return;
     }
@@ -2492,6 +2489,17 @@ function run(){
     if(act==='addcat'){ askNewCat(null); return; }
     if(act==='nc-save'){ saveNewCat(); return; }
     if(act==='nc-cancel'){ closeNewCat(); return; }
+    if(act==='drop'){
+      var dtr=hit.closest('tr[data-i]'), at=dtr?dtr.getAttribute('data-i'):null, da=state.list[at];
+      if(!da) return;
+      da.dropped=!da.dropped;
+      state.dirty=true;
+      renderAll();
+      /* the table was rebuilt; keep the keyboard where it was */
+      var again=shadow.querySelector('tr[data-i="'+at+'"] [data-act="drop"]');
+      if(again) again.focus({preventScroll:true});
+      return;
+    }
     if(act==='del'){
       var tr=hit.closest('tr[data-i]');
       if(!tr) return;
@@ -2530,8 +2538,11 @@ function run(){
   shadow.addEventListener('change',function(e){
     var t=e.target;
     if(!t||!t.getAttribute) return;
-    var f=t.getAttribute('data-f');
-    if(f==='category'){
+    if(t.id==='gt-c'){
+      if(t.value==='__new__'){ t.value=catNames()[0]; askNewCat(null); }
+      return;
+    }
+    if(t.getAttribute('data-f')==='category'){
       var tr=t.closest('tr[data-i]');
       if(!tr) return;
       var idx=parseInt(tr.getAttribute('data-i'),10);
@@ -2546,23 +2557,15 @@ function run(){
       if(!(v in state.weights)) state.weights[v]=0;
       state.dirty=true;
       renderAll();
-      return;
-    }
-    if(f==='earned'||f==='possible'){
-      var tr2=t.closest('tr[data-i]');
-      if(!tr2) return;
-      var a2=state.list[parseInt(tr2.getAttribute('data-i'),10)];
-      if(!a2) return;
-      var nv=num(t.value);
-      if(f==='earned') a2.earned=nv;
-      else a2.possible=nv===null?null:Math.max(0,nv);
-      state.dirty=true;
-      paint();
     }
   },true);
 
   shadow.addEventListener('keydown',function(e){
-    if(e.key==='Escape'){ closePanel(); return; }
+    if(e.key==='Escape'){
+      /* in the name box Esc cancels the box, not the panel and its edits */
+      if(e.target&&e.target.id==='gt-nci'){ e.stopPropagation(); closeNewCat(); return; }
+      closePanel(); return;
+    }
     if(e.key==='Enter'&&e.target&&e.target.id==='gt-nci'){ saveNewCat(); return; }
     if(e.key==='Enter'&&e.target&&(e.target.id==='gt-n'||e.target.id==='gt-e'||e.target.id==='gt-p')){
       addAssignment();
@@ -2614,7 +2617,6 @@ function run(){
       if(!dragging) return;
       dragging=false;
       handle.style.cursor='grab';
-      try{ handle.releasePointerCapture&&handle.releasePointerCapture(); }catch(e){}
     }
     handle.addEventListener('pointerup',stop);
     handle.addEventListener('pointercancel',stop);
@@ -2651,6 +2653,8 @@ function run(){
 
   var sig=null, gbId=null;
   var ticker=setInterval(function(){
+    /* a background tab costs nothing; it catches up on the first tick back */
+    if(document.hidden) return;
     /* the page repaints on its own schedule, so check on a timer as well as
        through the observer - older browsers without MutationObserver still
        keep the pill this way */
@@ -2692,7 +2696,7 @@ function run(){
            silently showing one class's what-ifs under another class's name. */
         gbId=dirtyId;
         rescan(true);
-        foldAway('Switched class - GradeTally is folded in the corner.');
+        foldAway('You switched class, so GradeTally folded into the corner.');
         return;
       }
       return;                             /* but never clobber the user's edits */
@@ -2703,16 +2707,14 @@ function run(){
     var id=pageId();
     if(id!==gbId){
       gbId=id;
-      foldAway('Switched class - GradeTally is folded in the corner.');
+      foldAway('You switched class, so GradeTally folded into the corner.');
       return;
     }
-    if(state.found&&state.list.length!==before) toast('Page changed - re-read '+state.list.length+' assignments.');
+    if(state.found&&state.list.length!==before) toast('Page changed. Re-read '+countText()+'.');
   },1500);
-  var stopTicker=setTimeout(function(){ clearInterval(ticker); },10*60*1000);
 
   window.__gradetallyUnmount=function(){
     clearInterval(ticker);
-    clearTimeout(stopTicker);
     if(toastTimer) clearTimeout(toastTimer);
     if(reattach){ try{ reattach.disconnect(); }catch(e){} reattach=null; }
     document.removeEventListener('click',onDocClick,true);
@@ -2733,6 +2735,10 @@ function run(){
 /* =============================== fatal path =============================== */
 
 function fatal(err){
+  /* a half-started panel leaves an observer behind that would put this box
+     back every time it was closed */
+  try{ if(window.__gradetallyUnmount) window.__gradetallyUnmount(); }catch(e){}
+  window.__gradetallyUnmount=null; window.__gradetallyClose=null;
   var box=document.getElementById('gradetally-root');
   if(!box){
     box=document.createElement('div');

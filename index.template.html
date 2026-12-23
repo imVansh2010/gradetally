@@ -9,11 +9,8 @@
      this page's search hook. The portal is named in the body, where it says
      what this tool works with, and nowhere in metadata. Keep it that way. -->
 <title>GradeTally - Grade Calculator</title>
-<!-- The version this page ships. The install script below reads it to tell a
-     visitor whose bookmark is older that a newer one is available; bump it
-     alongside the badge in the footer and data-gradetally-version in
-     bookmarklet.js when you ship a release. -->
-<meta name="gradetally-version" content="2.1"/>
+<!-- {{VERSION}} is filled in by build.js from GTVER in bookmarklet.js. -->
+<meta name="gradetally-version" content="{{VERSION}}"/>
 <!-- Umami Cloud (pageviews + custom events; free Hobby tier). The drag/copy
      handlers below call window.umami.track() when the library is present.
 
@@ -85,8 +82,7 @@
      aggregateRating, no review and no screenshot: making up a rating is a
      structured-data guidelines violation, not a shortcut, and it is the fastest
      way to earn a manual action against the whole domain. There is no
-     softwareVersion either, on purpose - that would make a fourth place to bump
-     on every release, and a stale version claim is worse than none. -->
+     softwareVersion either: nobody searching for this needs it. -->
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -147,18 +143,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{--primary:#0D9488;--primary-dark:#0F766E;--secondary:#14B8A6;--accent:#EA580C;--bg:#F0FDFA;--bg-alt:#FFFFFF;--fg:#134E4A;--card:#FFFFFF;--muted:#E8F1F4;--muted-fg:#475569;--border:#99F6E4;--border-neutral:#E2E8F0;--destructive:#DC2626}
-  *,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}
+  *,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}[hidden]{display:none!important}
   body{margin:0;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg);line-height:1.5;font-size:16px}
   a{color:inherit;text-decoration:none}.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
   header{position:sticky;top:0;z-index:30;background:rgba(240,253,250,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
   /* Anchor jumps. The header is sticky and 53px tall (52px nav + its border), so
      a jump that parks a target at the top of the viewport leaves its heading
      hidden behind the header - which reads as having scrolled too far down.
-     Stop short of the header instead. The two sections carry 22px of their own
-     top padding, so their id needs a smaller margin than the bare h2 for every
-     heading to land the same 16px below the bar. */
-  #use,#faq,#feedback{scroll-margin-top:47px}
-  #features,#install{scroll-margin-top:69px}
+     Stop short of the header instead. The sections carry 22px of their own
+     top padding, so they need a smaller margin than the card does. */
+  #use,#features,#faq,#feedback{scroll-margin-top:47px}
+  #install{scroll-margin-top:69px}
   .nav{height:52px;display:flex;align-items:center;gap:10px}
   .logo-icon{width:28px;height:28px;border-radius:50%;background:var(--primary);display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px}
   .logo-icon svg{width:15px;height:15px;display:block}
@@ -229,23 +224,20 @@
      animation timer, so the sheen and the ring always start on the same frame. */
   @keyframes drag-sheen{0%{transform:translateX(0) skewX(-16deg)}50%,100%{transform:translateX(360%) skewX(-16deg)}}
   @keyframes drag-ring{0%{transform:scale(1);opacity:.5}50%,100%{transform:scale(1.6);opacity:0}}
+  .drag-hint{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:5;background:#134E4A;color:#fff;padding:10px 12px;border-radius:8px;font-size:12.5px;font-weight:600;line-height:1.45;box-shadow:0 4px 12px rgba(15,23,42,.18);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+  .drag-hint.on{opacity:1;visibility:visible}
   .hint-box{margin-top:12px;background:var(--bg);border:1px solid var(--border-neutral);border-radius:8px;padding:12px;font-size:13px;color:var(--muted-fg);line-height:1.5}
-  .hint-box b{color:var(--fg);font-weight:600}
-  .hint-box kbd{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--card);border:1px solid var(--border-neutral);border-bottom-width:2px;padding:1px 6px;border-radius:4px;font-size:12px;font-weight:700}
+  kbd{font-family:inherit;background:var(--card);border:1px solid var(--border-neutral);border-bottom-width:2px;padding:1px 5px;border-radius:4px;font-size:.92em;font-weight:700;color:var(--fg);white-space:nowrap}
   .hint-actions{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .hint-actions button{border:1px solid var(--border-neutral);background:var(--card);padding:6px 10px;border-radius:6px;font-weight:600;font-size:12px;cursor:pointer;color:var(--fg);font-family:inherit;transition:opacity .15s}
   .hint-actions button:hover{opacity:.75}
-  .hint-actions span{font-size:11px;color:var(--muted-fg)}
+  .hint-actions span{font-size:11px}
   .warn{margin-top:10px;display:flex;gap:8px;align-items:flex-start;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.5}
   .warn svg{width:16px;height:16px;flex:0 0 16px;margin-top:1px}
-  /* Update reminder, shown by the script only when this browser last installed
-     an older build. Hidden in the markup, not merely styled away, so a visitor
-     with scripting disabled is never shown a claim we cannot verify. `display`
-     is stated in both states because a bare [hidden] loses to any class rule. */
-  .upd{display:none;gap:8px;align-items:flex-start;background:#ECFDF5;border:1px solid var(--border);color:var(--primary-dark);padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.5;margin-bottom:12px}
-  .upd.on{display:flex}
+  /* Update reminder: hidden in the markup, shown by the script only when this
+     browser last installed a different version. */
+  .upd{display:flex;gap:8px;align-items:flex-start;background:#ECFDF5;border:1px solid var(--border);color:var(--primary-dark);padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.5;margin-bottom:12px}
   .upd svg{width:16px;height:16px;flex:0 0 16px;margin-top:1px}
-  .upd b{font-weight:800}
   section{padding:22px 0}
   .sec-head{margin-bottom:20px}
   .sec-head h2{font-size:24px;letter-spacing:-.025em;margin:0;font-weight:800}
@@ -254,7 +246,9 @@
   .step{background:var(--card);border:1px solid var(--border-neutral);border-radius:10px;padding:20px}
   .step-num{width:28px;height:28px;border-radius:6px;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
   .step h3{margin:12px 0 8px;font-size:14px;font-weight:700}
-  .step p{margin:0;color:var(--muted-fg);font-size:13px;line-height:1.6}
+  .step p{margin:0;color:var(--muted-fg);font-size:13px;line-height:1.75}
+  .step p a{color:var(--primary-dark);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+  .step .step-tip{margin-top:10px;font-size:12px;line-height:1.5}
   .step .vis{margin-top:14px;background:var(--bg);border:1px solid var(--border-neutral);border-radius:6px;padding:12px;min-height:72px;display:grid;place-items:center;overflow:hidden}
   .step .vis-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-fg)}
   .divider-wrap{max-width:1040px;margin:10px auto;padding:0 24px}
@@ -265,20 +259,26 @@
   .feat-icon svg{width:18px;height:18px}
   .feat h3{margin:8px 0 4px;font-size:13px;font-weight:700}
   .feat p{margin:0;color:var(--muted-fg);font-size:12.5px;line-height:1.5}
-  .demo-wrap{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;align-items:start}
+  .demo-wrap{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;align-items:start;margin-top:16px}
   .demo-card{background:var(--card);border:1px solid var(--border-neutral);border-radius:10px;overflow:hidden}
   .demo-bar{background:#134E4A;color:#fff;padding:8px 12px;font-weight:700;font-size:12px;display:flex;align-items:center;gap:8px}
   .demo-bar .dots{display:flex;gap:4px}
   .demo-bar .dots span{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.25)}
   .demo-bar .dots span:first-child{background:#DC2626}
   .demo-bar .dots span:nth-child(2){background:#F59E0B}
+  .demo-bar .dots span:nth-child(3){background:#22C55E}
   .demo-body{padding:12px;font-size:12px}
   .mock-tbl{width:100%;border-collapse:collapse;font-size:11px}
   .mock-tbl th{text-align:left;font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted-fg);padding:6px;border-bottom:1px solid var(--border-neutral);background:var(--bg)}
   .mock-tbl td{padding:5px 6px;border-bottom:1px solid #f0fdfa}
+  .mock-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .mock-new td{background:var(--muted)}
+  .mock-new td:first-child{font-weight:700;color:var(--primary-dark);box-shadow:inset 3px 0 0 var(--primary)}
+  .mock-result{margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted-fg)}
+  .mock-result b{font-weight:800;color:var(--primary-dark);white-space:nowrap}
   .demo-cta{background:var(--muted);border:1px solid var(--border);border-radius:10px;padding:14px}
   .demo-cta h3{margin:0 0 8px;font-size:14px;font-weight:700}
-  .demo-cta ol{margin:0;padding-left:16px;color:var(--muted-fg);font-size:13px;line-height:1.7}
+  .demo-cta ul{margin:0;padding-left:16px;color:var(--muted-fg);font-size:13px;line-height:1.7}
   .demo-cta a{display:inline-flex;align-items:center;gap:6px;background:var(--primary-dark);color:#fff;padding:8px 14px;border-radius:6px;font-weight:700;font-size:13px;transition:opacity .15s;margin-top:10px}
   .demo-cta a:hover{opacity:.88}
   .faq-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -286,10 +286,9 @@
   .faq h3{margin:0 0 6px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center}
   .faq h3 svg{width:20px;height:20px;flex:0 0 20px;color:var(--primary)}
   .faq p{margin:0;color:var(--muted-fg);font-size:12.5px;line-height:1.55}
-  /* The feedback band. Heading, one card, one address - the mailto link does
-     the sending and the copy button is for anyone whose mail app is not hooked
-     up to the browser. Same card geometry as the install box above it, so the
-     page reads as one design rather than a contact form bolted on. */
+  .admin-note{margin-top:14px;background:var(--muted);border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.55}
+  .admin-note svg{width:20px;height:20px;flex:0 0 20px;color:var(--primary)}
+  /* The copy button is for anyone whose browser has no mail app set up. */
   .fb{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px}
   .fb-icon{width:44px;height:44px;flex:0 0 44px;border-radius:10px;background:var(--muted);border:1px solid var(--border);display:grid;place-items:center;color:var(--primary)}
   .fb-icon svg{width:22px;height:22px;display:block}
@@ -302,13 +301,14 @@
   .fb-copy{border:1px solid var(--border-neutral);background:var(--card);padding:9px 12px;border-radius:8px;font-weight:600;font-size:12px;cursor:pointer;color:var(--fg);font-family:inherit;transition:opacity .15s}
   .fb-copy:hover{opacity:.75}
   #copy-email-status{font-size:11px;color:var(--muted-fg)}
-  .faq kbd{font-family:inherit;background:var(--bg);border:1px solid var(--border-neutral);border-bottom-width:2px;padding:1px 5px;border-radius:4px;font-size:11.5px;font-weight:700;color:var(--fg)}
   .credit{border-top:1px solid var(--border-neutral);background:linear-gradient(180deg,#f5fdfb,#fff);padding:16px 0;text-align:center;color:var(--muted-fg);font-size:12.5px}
   .credit b{color:var(--primary-dark);font-weight:700}
   .desk-note{display:flex;gap:8px;align-items:flex-start;background:var(--muted);border:1px solid var(--border);color:var(--primary-dark);padding:9px 11px;border-radius:8px;font-size:12px;line-height:1.45;font-weight:600;margin-bottom:12px}
   .desk-note svg{width:16px;height:16px;flex:0 0 16px;margin-top:1px}
   .desk-note b{font-weight:800}
   footer{border-top:1px solid var(--border-neutral);background:var(--card);padding:20px 0 24px;color:var(--muted-fg);font-size:12px}
+  footer b{color:var(--fg)}
+  .ver{border:1px solid var(--border-neutral);background:var(--muted);padding:2px 6px;border-radius:3px;font-size:10.5px;white-space:nowrap}
   .footer-row{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
   @media(max-width:920px){.hero-grid,.demo-wrap{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.features{grid-template-columns:1fr 1fr}.faq-grid{grid-template-columns:1fr}.hero-grid{gap:22px}.hero{padding:26px 0 24px}}
   @media(max-width:640px){
@@ -345,7 +345,6 @@
     footer{padding:18px 0 22px}
     .footer-row{flex-direction:column;align-items:flex-start;gap:7px;text-align:left}
     .hint-box,.warn,.desk-note,.demo-body,.upd{overflow-wrap:anywhere}
-    .dragging-hint{max-width:calc(100vw - 32px)}
   }
   @media(max-width:520px){
     /* The five links in a row need over 400px before they crowd the brand, so
@@ -387,7 +386,7 @@
   @media(min-width:1500px){body{zoom:1.08}}
   @media(min-width:1700px){body{zoom:1.16}}
   @media(min-width:2200px){body{zoom:1.25}}
-  @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}*,*::before,*::after{animation:none!important}}
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -397,89 +396,93 @@
       <span class="logo-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 12.2 10.3 16 17.5 8"/></svg></span>
       GradeTally
     </div>
-    <nav class="nav-links" id="nav-menu" aria-label="Primary"><a href="#install">Install</a><a href="#use">How to use</a><a href="#features">Features</a><a href="#faq">FAQ</a><a href="#feedback">Feedback</a></nav>
+    <nav class="nav-links" id="nav-menu" aria-label="Primary"><a href="#install">Install</a><a href="#use">Setup</a><a href="#features">Features</a><a href="#faq">FAQ</a><a href="#feedback">Feedback</a></nav>
     <button class="nav-burger" id="nav-burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></button>
   </div>
 </header>
+<main>
 <div class="hero"><div class="wrap"><div class="hero-grid">
   <div>
     <div class="eyebrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2L7.2 10 11 6"/></svg> No login · No extension · 100% local</div>
     <h1>Calculate hypothetical grades <span>on StudentVUE</span></h1>
-    <p class="sub">A lightweight tool for calculating hypothetical grades. Change a score, or add an assignment you have not turned in yet, and the total updates as you type. Nothing is saved or sent anywhere.</p>
-    <p class="hero-note">Independent project — not affiliated with, endorsed by, or sponsored by Edupoint Educational Systems.</p>
+    <p class="sub">GradeTally is a what-if calculator for your StudentVUE gradebook. Change a score, or add an assignment you haven't turned in yet, and the grade recalculates as you type. Your real grade never changes.</p>
     <div class="chips">
-      <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2L7.2 10 11 6"/></svg> Runs 100% locally</span>
-      <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2L7.2 10 11 6"/></svg> Weighted + total points</span>
+      <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2L7.2 10 11 6"/></svg> Free</span>
+      <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2L7.2 10 11 6"/></svg> Weighted or total points</span>
       <span class="chip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2L7.2 10 11 6"/></svg> Nothing is saved</span>
     </div>
+    <p class="hero-note">An independent project, not affiliated with, endorsed by, or sponsored by Edupoint Educational Systems.</p>
   </div>
   <div class="install-card" id="install">
-    <div class="upd" id="update-note" hidden role="status">
+    <div class="upd" id="update-note" role="status" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 006.3 5.7L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0013.7 5.3L20 16"/><path d="M20 20v-4h-4"/></svg>
       <div id="update-note-text"></div>
     </div>
-    <div class="install-label">Drag to your Bookmarks Bar</div>
-    <div class="desk-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><div><b>Computers only.</b> GradeTally runs from a browser's Bookmarks Bar, so it needs a laptop or desktop. Phones and tablets can't run a bookmark like this.</div></div>
+    <div class="install-label">Drag this to your bookmarks bar</div>
+    <div class="desk-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><div>You'll need a laptop or desktop. GradeTally runs from the bookmarks bar, so it won't work on a phone or tablet.</div></div>
     <div class="drag-wrap">
-      <a id="gradetally-bookmarklet" class="drag-btn" href="#" draggable="true" title="GradeTally" aria-label="GradeTally. Drag this button to your Bookmarks Bar to install it.">
+      <a id="gradetally-bookmarklet" class="drag-btn" href="#" draggable="true" title="GradeTally" aria-label="GradeTally. Drag this button to your bookmarks bar to install it.">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7 12.5L10.5 16L17 9"/></svg>
         <span>GradeTally</span>
       </a>
       <span class="drag-tag" aria-hidden="true"><span>Drag me</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M9.5 7H17v7.5"/></svg></span>
+      <div class="drag-hint" id="drag-hint" role="status"></div>
     </div>
-    <div class="hint-box"><b>Click and hold</b> the button above, drag it to your Bookmarks Bar, and release.<br>Don't see the bar? Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> (or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on Mac).
-      <div class="hint-actions"><button id="copy-link">Copy link</button><span id="copy-status"></span></div>
-    </div>
-    <div class="warn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM8 5v3.5M8 10.5v.01"/></svg><div><b>Can't drag?</b> Right-click the button → <b>Copy link address</b> → create a bookmark (<kbd>Ctrl</kbd> + <kbd>D</kbd>), paste the link as the <b>URL</b>. Name it "GradeTally".</div></div>
+    <div class="hint-box">Click and hold the button, then drag it up to the bar and let go. If you can't see the bar, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> (<kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on a Mac).</div>
+    <div class="warn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM8 5v3.5M8 10.5v.01"/></svg><div><b>Can't drag it?</b> Copy the link instead. Bookmark any page, edit that bookmark, name it GradeTally, and paste the link over its URL.
+      <div class="hint-actions"><button id="copy-link" type="button">Copy link</button><span id="copy-status" role="status"></span></div></div></div>
   </div>
-</div></div></div>  <div class="divider-wrap"><hr class="section-divider"/></div>
-<section id="use" style="padding:22px 0"><div class="wrap">
-  <div class="sec-head"><h2>Install on a computer in 45 seconds</h2><p>Laptop or desktop. Phones and tablets can't run a bookmarklet, so use a computer for this part.</p></div>
+</div></div></div>
+<section id="use"><div class="wrap">
+  <div class="sec-head"><h2>Setting it up</h2><p>This takes about a minute.</p></div>
   <div class="steps">
-    <div class="step"><div class="step-num">1</div><h3>Show your Bookmarks Bar</h3><p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on Windows or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on a Mac.</p>
-      <div class="vis"><div style="width:100%;border:1px solid var(--border-neutral);border-radius:6px;overflow:hidden;background:#fff"><div style="height:26px;background:var(--muted);border-bottom:1px solid var(--border-neutral);display:flex;align-items:center;gap:4px;padding:0 8px;font-size:10px;color:var(--muted-fg)"><span style="width:7px;height:7px;border-radius:50%;background:#DC2626"></span><span style="width:7px;height:7px;border-radius:50%;background:#F59E0B"></span><span style="width:7px;height:7px;border-radius:50%;background:#22C55E"></span><span style="margin-left:8px;background:#fff;border:1px solid var(--border-neutral);padding:2px 6px;border-radius:3px">studentvue</span></div><div style="height:24px;background:var(--bg);border-bottom:1px dashed var(--border);display:flex;align-items:center;gap:6px;padding:0 8px;font-size:10px"><span style="color:var(--primary);font-weight:700">★ Bookmarks Bar</span><span style="background:var(--muted);border:1px solid var(--border);padding:1px 6px;border-radius:3px;font-size:9px;font-weight:600;color:var(--fg)">GradeTally goes here →</span></div></div></div>
+    <div class="step"><div class="step-num">1</div><h3>Show your bookmarks bar</h3><p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on Windows or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on a Mac.</p>
+      <div class="vis"><div style="width:100%;border:1px solid var(--border-neutral);border-radius:6px;overflow:hidden;background:#fff"><div style="height:26px;background:var(--muted);border-bottom:1px solid var(--border-neutral);display:flex;align-items:center;gap:4px;padding:0 8px;font-size:10px;color:var(--muted-fg)"><span style="width:7px;height:7px;border-radius:50%;background:#DC2626"></span><span style="width:7px;height:7px;border-radius:50%;background:#F59E0B"></span><span style="width:7px;height:7px;border-radius:50%;background:#22C55E"></span><span style="margin-left:8px;background:#fff;border:1px solid var(--border-neutral);padding:2px 6px;border-radius:3px">your browser</span></div><div style="height:26px;background:var(--bg);display:flex;align-items:center;gap:6px;padding:0 8px;font-size:10px"><span style="color:var(--primary-dark);font-weight:700">★ Bookmarks bar</span><span style="border:1px dashed var(--primary);padding:1px 6px;border-radius:3px;font-size:9px;font-weight:600;color:var(--fg)">GradeTally goes here</span></div></div></div>
     </div>
-    <div class="step"><div class="step-num">2</div><h3>Drag GradeTally to the bar</h3><p>Click-and-hold the <b>GradeTally</b> button above, drag it up to the Bookmarks Bar, and release.</p>
-      <div class="vis"><div class="vis-row"><span style="background:var(--primary-dark);color:#fff;padding:6px 10px;border-radius:6px;font-weight:700;font-size:12px">GradeTally</span> <span style="color:var(--primary);font-weight:700">drag →</span> <span style="background:var(--muted);border:1px solid var(--border);padding:5px 8px;border-radius:4px;font-weight:600;color:var(--fg);font-size:11px">★ Bookmarks Bar</span></div></div>
-      <p style="margin-top:8px;font-size:11px;color:var(--muted-fg)">Hold <kbd>Ctrl</kbd> while dragging if Chrome tries to open a new tab.</p>
+    <div class="step"><div class="step-num">2</div><h3>Drag GradeTally onto it</h3><p>Hold down the <a href="#install">GradeTally button</a> at the top of this page, drag it onto the bar and let go.</p>
+      <div class="vis"><div class="vis-row"><span style="background:var(--primary-dark);color:#fff;padding:6px 10px;border-radius:6px;font-weight:700;font-size:12px">GradeTally</span> <span style="color:var(--primary-dark);font-weight:700">drag →</span> <span style="background:var(--muted);border:1px solid var(--border);padding:5px 8px;border-radius:4px;font-weight:600;color:var(--fg);font-size:11px">★ Bookmarks bar</span></div></div>
+      <p class="step-tip">If it opens a new tab, you let go over the tabs. Try again a little lower.</p>
     </div>
-    <div class="step"><div class="step-num">3</div><h3>Open StudentVUE → click the bookmark</h3><p>Go to <b>StudentVUE → Grade Book → pick a class</b> with scores visible, then click <b>GradeTally</b> in your bookmarks.</p>
-      <div class="vis"><div style="width:100%;text-align:left;font-size:11px;line-height:1.4"><div style="background:#134E4A;color:#fff;padding:6px 8px;border-radius:6px 6px 0 0;display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M7 12.5L10.5 16L17 9"/></svg> GradeTally</div><div style="background:#fff;border:1px solid var(--border-neutral);border-top:0;border-radius:0 0 6px 6px;padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px"><div style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:6px"><div style="font-size:9px;font-weight:600;color:var(--muted-fg);text-transform:uppercase;letter-spacing:.05em">Projected</div><div style="font-size:16px;font-weight:800;color:var(--primary)">88.0% B+</div></div><div style="background:var(--muted);border:1px solid var(--border);border-radius:4px;padding:6px;font-size:11px;color:var(--fg)"><b>+1.0%</b> vs original</div></div></div></div>
-      <p style="margin-top:8px;font-size:11px;color:var(--muted-fg)">Click the bookmark again, or press ✕, to close it.</p>
+    <div class="step"><div class="step-num">3</div><h3>Open a class and click it</h3><p>In StudentVUE, go to Grade Book and pick a class. Once the scores load, click GradeTally in your bookmarks.</p>
+      <div class="vis"><div style="width:100%;text-align:left;font-size:11px;line-height:1.4"><div style="background:#134E4A;color:#fff;padding:6px 8px;border-radius:6px 6px 0 0;display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M7 12.5L10.5 16L17 9"/></svg> GradeTally</div><div style="background:#fff;border:1px solid var(--border-neutral);border-top:0;border-radius:0 0 6px 6px;padding:8px;display:flex;align-items:center;justify-content:space-between;gap:6px"><div><div style="font-size:9px;font-weight:600;color:var(--muted-fg);text-transform:uppercase;letter-spacing:.05em">Projected grade</div><div style="font-size:16px;font-weight:800;color:var(--primary-dark)">88.00% B+</div></div><div style="background:#dcfce7;color:#14532d;border-radius:4px;padding:3px 8px;font-size:10.5px;font-weight:700">▲ +1.00%</div></div></div></div>
+      <p class="step-tip">Click the bookmark again when you want to close it.</p>
     </div>
   </div>
-</div></section>  <div class="divider-wrap"><hr class="section-divider"/></div>
-<section style="padding:22px 0"><div class="wrap">
-  <div class="sec-head"><h2 id="features">What you can do</h2><p>Everything runs locally. No logins, no servers, no extension needed.</p></div>
+</div></section>
+<div class="divider-wrap"><hr class="section-divider"/></div>
+<section id="features"><div class="wrap">
+  <div class="sec-head"><h2>What it does</h2></div>
   <div class="features">
-    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div><h3>Edit any score</h3><p>Change a score and your overall percent updates as you type.</p></div>
-    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div><h3>Add hypotheticals</h3><p>"What if I get 45/50 on the final?" Add a row and see the impact.</p></div>
-    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div><h3>Weighted or total</h3><p>Opens on weighted, and you can switch to total points yourself. Category weights are editable.</p></div>
-    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></div><h3>Private by design</h3><p>No data leaves your tab. Refresh and it all disappears.</p></div>
+    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div><h3>Change any score</h3><p>Type a different score and the grade updates right away.</p></div>
+    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div><h3>Add assignments</h3><p>Wondering what a 45/50 on the final would do? Add it and find out.</p></div>
+    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M7 21h10"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/></svg></div><h3>Weighted or total points</h3><p>It uses your class's category weights if there are any. You can edit them or switch to total points.</p></div>
+    <div class="feat"><div class="feat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></div><h3>Nothing is saved</h3><p>Your grades never leave the tab. Close the panel and your what-ifs are gone.</p></div>
   </div>
-  <div class="demo-wrap" style="margin-top:16px">
-    <div class="demo-card"><div class="demo-bar"><span class="dots"><span></span><span></span><span></span></span> StudentVUE Grade Book</div><div class="demo-body">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px" class="mock-head"><div style="font-weight:700;font-size:13px">BIOLOGY - PERIOD 3</div><div style="background:var(--muted);border:1px solid var(--border);padding:3px 8px;border-radius:4px;font-weight:700;color:var(--fg);font-size:12px">87.00% B+</div></div>
-      <table class="mock-tbl"><thead><tr><th>Assignment</th><th>Category</th><th>Score</th></tr></thead><tbody><tr><td>Lab: Mitosis</td><td>Lab</td><td>27 / 30</td></tr><tr><td>Homework 4.2</td><td>Homework</td><td>18 / 20</td></tr><tr><td>Unit Test</td><td>Tests</td><td>42 / 50</td></tr><tr style="background:var(--muted);border-left:3px solid var(--primary)"><td style="font-weight:700;color:var(--primary)">+ Final Essay</td><td>Tests</td><td>45 / 50</td></tr></tbody></table>
-      <div style="margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:8px;display:flex;justify-content:space-between;align-items:center;font-size:12px"><span style="color:var(--muted-fg)">GradeTally recalculates live</span><span style="font-weight:800;color:var(--primary)">88.00% B+ ▲</span></div>
+  <div class="demo-wrap">
+    <div class="demo-card"><div class="demo-bar"><span class="dots"><span></span><span></span><span></span></span> Example gradebook</div><div class="demo-body">
+      <div class="mock-head"><div style="font-weight:700;font-size:13px">BIOLOGY - PERIOD 3</div><div style="background:var(--muted);border:1px solid var(--border);padding:3px 8px;border-radius:4px;font-weight:700;color:var(--fg);font-size:12px">87.00% B+</div></div>
+      <table class="mock-tbl"><thead><tr><th>Assignment</th><th>Category</th><th>Score</th></tr></thead><tbody><tr><td>Lab: Mitosis</td><td>Lab</td><td>27 / 30</td></tr><tr><td>Homework 4.2</td><td>Homework</td><td>18 / 20</td></tr><tr><td>Unit Test</td><td>Tests</td><td>42 / 50</td></tr><tr class="mock-new"><td>+ Final Essay</td><td>Tests</td><td>45 / 50</td></tr></tbody></table>
+      <div class="mock-result"><span>With the final essay added</span><b>88.00% B+ ▲</b></div>
     </div></div>
-    <div class="demo-cta"><h3>Try it now</h3><ol><li>Install the bookmark above (one-time).</li><li>Open any StudentVUE class with scores visible.</li><li>Click <b>GradeTally</b> in your Bookmarks Bar.</li><li>Add a hypothetical or edit a score and watch it update.</li></ol><p style="margin:8px 0 0;color:var(--muted-fg);font-size:12px;line-height:1.5">Handles <b>weighted categories</b> and <b>total-points</b> classes. Drag the panel anywhere, or close it with ✕. Click the bookmark again anytime.</p><a href="#install">Get GradeTally</a></div>
+    <div class="demo-cta"><h3>Once the panel is open</h3><ul><li>Drag it by its top bar if it's covering something.</li><li>Click anywhere else on the page and it folds into a small button in the corner.</li><li>Reset brings back the scores StudentVUE is showing.</li><li>Press <kbd>Esc</kbd> to close it.</li></ul><a href="#install">Get GradeTally</a></div>
   </div>
 </div></section>
 <div class="divider-wrap"><hr class="section-divider"/></div>
-<section id="faq" style="padding:22px 0 28px"><div class="wrap"><div class="sec-head"><h2>Frequently asked questions</h2></div>
+<section id="faq"><div class="wrap">
+  <div class="sec-head"><h2>Questions</h2></div>
   <div class="faq-grid">
-    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Can I use it on my phone or tablet?</h3><p><b>No.</b> GradeTally is a bookmarklet, and it needs a bookmarks bar to run from. That means a laptop or desktop.</p></div>    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Button opens a page instead of adding a bookmark</h3><p>You clicked instead of dragged. <b>Click-and-hold</b>, drag to the Bookmarks Bar, release.</p></div>
-    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> I don't see the Bookmarks Bar</h3><p>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on Windows, or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on a Mac. Press it again to hide the bar.</p></div>
-    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg> Will this change my real grade?</h3><p><b>Never.</b> GradeTally edits only the copy on your screen. Nothing is sent back to StudentVUE.</p></div>
-    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg> Weighted or total: which do I use?</h3><p>It opens on weighted whenever your class has category weights, since that is how a weighted class is graded. Switch to total points yourself if yours is graded that way. Both percentages are always shown.</p></div>
-    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> Does it need internet?</h3><p>No. The bookmarklet is self-contained and makes no network requests. It works offline once the gradebook has loaded.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg> Will this change my real grade?</h3><p>No. It works on a copy of the numbers on your screen and never sends anything back to StudentVUE.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Can I use it on my phone or tablet?</h3><p>No, sorry. It has to run from a bookmarks bar, so you'll need a laptop or desktop.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> I clicked the button and didn't get a bookmark</h3><p>Clicking doesn't install it. Hold the button down, drag it onto your bookmarks bar, and let go there.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Where's my bookmarks bar?</h3><p>It's probably hidden. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on Windows or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> on a Mac to show it. The same keys hide it again.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M7 21h10"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/></svg> Should I use weighted or total points?</h3><p>Whichever one your class uses. GradeTally starts on weighted if it finds category weights. The panel always shows both percentages, so you can compare them with the grade StudentVUE gives you.</p></div>
+    <div class="faq"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> Does it need internet?</h3><p>Only to load your gradebook. After that it works offline, because GradeTally makes no network requests.</p></div>
   </div>
-  <div style="margin-top:14px;background:var(--muted);border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 28px"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div style="font-size:12.5px;line-height:1.55;color:var(--fg)"><b>Teacher or IT admin?</b> GradeTally reads the gradebook already open in your window, the same rows your browser rendered, and works out the scores and category weights from them locally. Nothing is sent anywhere.</div></div>
+  <div class="admin-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><div><b>Teacher or IT admin?</b> GradeTally reads the gradebook page a student already has open and does the math in their browser. It doesn't contact StudentVUE or any other server.</div></div>
 </div></section>
 <div class="divider-wrap"><hr class="section-divider"/></div>
-<section id="feedback" style="padding:22px 0 28px"><div class="wrap">
-  <div class="sec-head"><h2>Found a bug? Have an idea?</h2></div>
+<section id="feedback"><div class="wrap">
+  <div class="sec-head"><h2>Found a bug or have an idea?</h2></div>
   <div class="fb">
     <div class="fb-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></div>
     <div class="fb-body">
@@ -487,175 +490,111 @@
     </div>
     <div class="fb-actions">
       <a class="fb-btn" href="mailto:agrwlvansh@gmail.com?subject=GradeTally%20feedback">Email feedback</a>
-      <button class="fb-copy" id="copy-email">Copy address</button>
-      <span id="copy-email-status"></span>
+      <button class="fb-copy" id="copy-email" type="button">Copy address</button>
+      <span id="copy-email-status" role="status"></span>
     </div>
   </div>
 </div></section>
+</main>
 <div class="credit"><div class="wrap">Made by <b>Vansh Agarwal</b></div></div>
-<footer><div class="wrap footer-row"><div><b style="color:var(--fg)">GradeTally</b> is a what-if calculator that reads the StudentVUE gradebook already on your screen. Not affiliated with, or endorsed by, Edupoint Educational Systems. <span style="border:1px solid var(--border-neutral);background:var(--muted);padding:1px 5px;border-radius:3px;font-size:10px">v2.1 · no backend · cookieless analytics</span></div><div><span>Install above, then open any <b>StudentVUE Grade Book</b> page</span></div></div></footer>
+<footer><div class="wrap footer-row"><div><b>GradeTally</b> is an independent project. It is not affiliated with, endorsed by, or sponsored by Edupoint Educational Systems.</div><span class="ver">v{{VERSION}} · no backend · cookieless analytics</span></div></footer>
 <script>
 (function(){
-  /* The bookmarklet URL lives in the button's href attribute (set at build time),
-     so dragging the button onto the Bookmarks Bar works with no JavaScript. */
+  function $(id){ return document.getElementById(id); }
+
   /* ------------------------------- update notice --------------------------
      A bookmarklet cannot update itself: its URL is copied into the bookmarks
-     bar when it is installed and no page is allowed to rewrite a bookmark. So
-     the reminder has to live here. The version this browser last installed is
-     remembered locally at the moment the button is dragged (or its link
-     copied), and the next visit compares it with the version this page ships.
-     If they differ, the card says so and asks for a re-drag.
-
-     Entirely local: localStorage, no cookie, no request, nothing sent. It is
-     best-effort by design - storage can be blocked or cleared, and a bookmark
-     installed in one browser cannot be seen from another, so a missing record
-     simply means no notice rather than a wrong one. */
-  var VERSION=(function(){
-    var m=document.querySelector('meta[name="gradetally-version"]');
-    return m?(m.getAttribute('content')||'').trim():'';
-  })();
+     bar at install time and no page may rewrite a bookmark. So this page
+     remembers, in localStorage only, which version was last dragged or copied
+     here, and says so when it ships a different one. No record means no notice:
+     storage can be blocked, and another browser's bookmarks are invisible. */
+  var VERSION='{{VERSION}}';
   var INSTALL_KEY='gradetally.installed';
-  /* The version before the rename wrote its install record under the tool's
-     old name. Reading that key once is what lets an existing bookmark be told
-     it is out of date, so renaming the tool does not silently strand every
-     copy installed before it. Nothing else reads or writes the old name. */
+  /* Installs from before the rename were recorded under the old name. Reading it
+     lets those bookmarks be told they are out of date too. */
   var LEGACY_INSTALL_KEY='vuepoint.installed';
-  var note=document.getElementById('update-note');
+  var note=$('update-note');
   function installed(){
     try{ return localStorage.getItem(INSTALL_KEY)||localStorage.getItem(LEGACY_INSTALL_KEY)||''; }
     catch(e){ return ''; }
   }
-  /* Marked installed and hidden again in one step: the moment they drag or copy
-     it they are on this version, so the reminder has done its job. The legacy
-     record goes too - it has been superseded, and leaving it would make the
-     next visit compare against a version this browser no longer has. */
   function remember(){
     try{ localStorage.setItem(INSTALL_KEY,VERSION); localStorage.removeItem(LEGACY_INSTALL_KEY); }catch(e){}
-    showNote(false);
+    note.hidden=true;
   }
-  function showNote(on){
-    if(!note) return;
-    if(on) note.removeAttribute('hidden'); else note.setAttribute('hidden','');
-    note.className=on?'upd on':'upd';
+  var have=installed();
+  if(have&&have!==VERSION){
+    $('update-note-text').textContent='GradeTally v'+VERSION+' is out, and the copy in your bookmarks bar is v'+have+
+      '. To update, delete the old bookmark and drag the button up again.';
+    note.hidden=false;
   }
-  (function(){
-    if(!note||!VERSION) return;
-    var have=installed();
-    if(!have||have===VERSION) return;
-    var t=document.getElementById('update-note-text');
-    if(t) t.innerHTML='<b>GradeTally v'+VERSION+' is out.</b> The copy in your Bookmarks Bar is v'+have+
-      '. Drag the button above onto the bar again and replace the old bookmark to update it.';
-    showNote(true);
-  })();
 
-  /* Small screens: the link row folds into a hamburger. A plain dropdown under
-     the sticky header, toggled here rather than with a checkbox hack so it can
-     also close on Escape, on an outside click and on any link press - and so
-     aria-expanded always tells the truth. Resizing back to a wide window
-     closes it too: up there the class styles nothing and the stale aria would
-     be a lie. */
-  var burger=document.getElementById('nav-burger'),nmenu=document.getElementById('nav-menu');
+  /* ------------------------------- small-screen menu ---------------------- */
+  var burger=$('nav-burger'),nmenu=$('nav-menu');
   function menuOpen(on){
-    if(!burger||!nmenu) return;
     nmenu.classList.toggle('open',on);
     burger.setAttribute('aria-expanded',on?'true':'false');
     burger.setAttribute('aria-label',on?'Close menu':'Open menu');
   }
-  if(burger&&nmenu){
-    burger.addEventListener('click',function(){
-      menuOpen(!nmenu.classList.contains('open'));
-    });
-    nmenu.addEventListener('click',function(e){
-      if(e.target.closest&&e.target.closest('a')) menuOpen(false);
-    });
-    document.addEventListener('click',function(e){
-      if(!nmenu.contains(e.target)&&!burger.contains(e.target)) menuOpen(false);
-    });
-    document.addEventListener('keydown',function(e){
-      if(e.key==='Escape') menuOpen(false);
-    });
-    window.addEventListener('resize',function(){
-      if(window.innerWidth>520) menuOpen(false);
-    });
-  }
+  burger.addEventListener('click',function(){ menuOpen(!nmenu.classList.contains('open')); });
+  document.addEventListener('click',function(e){
+    if(!burger.contains(e.target)&&(!nmenu.contains(e.target)||e.target.closest('a'))) menuOpen(false);
+  });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') menuOpen(false); });
+  window.addEventListener('resize',function(){ if(window.innerWidth>520) menuOpen(false); });
 
-  var a=document.getElementById('gradetally-bookmarklet');
-  if(!a)return;
-  /* Umami custom events are fire-and-forget: window.umami only exists once
-     the deferred cloud script has loaded, so every call is guarded. A failed
-     or blocked tracker never blocks or breaks an install attempt. */
-  function track(name){try{if(window.umami&&window.umami.track)window.umami.track(name);}catch(e){}}
+  /* ------------------------------- install button -------------------------
+     The bookmarklet URL is written into the button's href at build time, so
+     dragging it works even with JavaScript off. */
+  var a=$('gradetally-bookmarklet'),hint=$('drag-hint'),hintTimer;
+  /* window.umami exists only once its deferred script has loaded, and a blocked
+     tracker must never break an install. */
+  function track(name){ try{ if(window.umami) window.umami.track(name); }catch(e){} }
   a.addEventListener('dragstart',function(){
     track('Dragged bookmarklet');
-    /* this is the moment they install it, so record what they installed */
     remember();
-  });
-  var cb=document.getElementById('copy-link'),st=document.getElementById('copy-status');
-  function feedback(ok){
-    if(ok)remember();
-    if(st)st.textContent=ok?'Copied to clipboard':'Could not copy. Right-click the button and choose "Copy link address"';
-    if(cb){cb.textContent=ok?'Copied!':'Copy failed';setTimeout(function(){cb.textContent='Copy link';},2400);}
-  }
-  function legacyCopy(text){
-    try{
-      var t=document.createElement('textarea');
-      t.value=text;t.setAttribute('readonly','');
-      t.style.cssText='position:fixed;top:-1000px;opacity:0';
-      document.body.appendChild(t);t.select();
-      var ok=document.execCommand('copy');
-      t.remove();feedback(ok);
-    }catch(e){feedback(false);}
-  }
-  if(cb)cb.addEventListener('click',function(){
-    track('Clicked copy link');
-    var h=a.href;if(!h||h==='#')return;
-    /* clipboard.writeText rejects without user activation and in some
-       managed school profiles, so always fall back and always respond. */
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(h).then(function(){feedback(true);},function(){legacyCopy(h);});}
-    else{legacyCopy(h);}
   });
   a.addEventListener('click',function(e){
     e.preventDefault();
-    /* getBoundingClientRect reports visual pixels, i.e. already multiplied by
-       the body zoom the media queries above may have applied, while this fixed
-       element's left/top get multiplied by that zoom a second time. Divide it
-       out so the hint lands on the button at every screen size. */
-    var z=parseFloat(getComputedStyle(document.body).zoom)||1;
-    var r=a.getBoundingClientRect(),d=document.createElement('div');
-    d.className='dragging-hint';
-    d.textContent="Drag me to your Bookmarks Bar. Then open StudentVUE and click the bookmark there.";
-    d.style.cssText='position:fixed;left:'+(r.left/z)+'px;top:'+((r.bottom+10)/z)+'px;background:#134E4A;color:#fff;padding:10px 12px;border-radius:6px;font-size:12px;font-weight:600;max-width:min(380px,90vw);box-shadow:0 4px 6px rgba(0,0,0,.1);z-index:50';
-    document.body.appendChild(d);
-    setTimeout(function(){d.style.transition='opacity .2s';d.style.opacity='0';setTimeout(function(){d.remove();},220);},3000);
-    window.scrollTo({top:0,behavior:'smooth'});
+    hint.textContent='Clicking won\u2019t install it. Hold the button and drag it up to your bookmarks bar.';
+    hint.classList.add('on');
+    clearTimeout(hintTimer);
+    hintTimer=setTimeout(function(){ hint.classList.remove('on'); },3500);
   });
 
-  /* Feedback address, copied. Kept separate from the bookmark copy above on
-     purpose: that one also records the install, and a person copying an email
-     address has installed nothing. Same clipboard dance - writeText can be
-     refused without user activation or in managed school profiles, so the
-     textarea fallback always runs and the button always answers. */
-  var eb=document.getElementById('copy-email'),es=document.getElementById('copy-email-status');
-  function emailFeedback(ok){
-    if(es)es.textContent=ok?'Copied':'Could not copy';
-    if(eb){eb.textContent=ok?'Copied!':'Copy failed';setTimeout(function(){eb.textContent='Copy address';},2400);}
+  /* ------------------------------- copy buttons ---------------------------
+     clipboard.writeText is refused in some managed school profiles, so there is
+     always a textarea fallback and the button always answers. */
+  function fallbackCopy(text){
+    var t=document.createElement('textarea'),ok=false;
+    t.value=text;t.setAttribute('readonly','');
+    t.style.cssText='position:fixed;top:-1000px;opacity:0';
+    document.body.appendChild(t);t.select();
+    try{ ok=document.execCommand('copy'); }catch(e){}
+    t.remove();
+    return ok;
   }
-  function emailLegacyCopy(text){
-    try{
-      var t=document.createElement('textarea');
-      t.value=text;t.setAttribute('readonly','');
-      t.style.cssText='position:fixed;top:-1000px;opacity:0';
-      document.body.appendChild(t);t.select();
-      var ok=document.execCommand('copy');
-      t.remove();emailFeedback(ok);
-    }catch(e){emailFeedback(false);}
+  function copyButton(btn,status,event,getText,failText,onCopied){
+    var label=btn.textContent,timer;
+    btn.addEventListener('click',function(){
+      track(event);
+      function done(ok){
+        if(ok&&onCopied) onCopied();
+        btn.textContent=ok?'Copied':label;
+        status.textContent=ok?'':failText;
+        clearTimeout(timer);
+        timer=setTimeout(function(){ btn.textContent=label; },2400);
+      }
+      var text=getText();
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){ done(true); },function(){ done(fallbackCopy(text)); });
+      }else{ done(fallbackCopy(text)); }
+    });
   }
-  if(eb)eb.addEventListener('click',function(){
-    track('Clicked copy email');
-    var v='agrwlvansh@gmail.com';
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(function(){emailFeedback(true);},function(){emailLegacyCopy(v);});}
-    else{emailLegacyCopy(v);}
-  });
+  copyButton($('copy-link'),$('copy-status'),'Clicked copy link',function(){ return a.href; },
+    'That didn\u2019t work. Right-click the GradeTally button and copy the link address.',remember);
+  copyButton($('copy-email'),$('copy-email-status'),'Clicked copy email',function(){ return 'agrwlvansh@gmail.com'; },
+    'That didn\u2019t work. Select the address to copy it.');
 })();
 </script>
 </body>

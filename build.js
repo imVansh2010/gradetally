@@ -1,134 +1,85 @@
-// Builds every shipped artifact from bookmarklet.js:
+// Builds everything that ships from bookmarklet.js and index.template.html:
 //
-//   bookmarklet.min.js    terser-minified, pure ASCII
-//   bookmarklet.raw.txt   the javascript: URL you can paste into a bookmark
-//   index.html            the landing page, with that URL on the drag button
+//   index.html            the landing page, with the bookmarklet on the button
+//   bookmarklet.min.js    the minified bookmarklet, pure ASCII
+//   bookmarklet.raw.txt   the javascript: URL, for pasting into a bookmark
 //
-// Two hard-won rules live here:
+// Two rules here were learned the hard way:
 //
-// 1. A javascript: URL is PERCENT-DECODED before the browser runs it. So any
-//    raw "%" followed by two hex digits becomes a control character and the
-//    whole script dies with a SyntaxError - silently, nothing on screen. Our
-//    modulo code (`n % 10 === 0`) hit exactly that. Every "%" is therefore
-//    escaped as %25 so it round-trips, and the final URL is asserted to contain
-//    no unescaped "%".
+// 1. A javascript: URL is PERCENT-DECODED before the browser runs it, so a raw
+//    "%" followed by two hex digits turns into some other character and the
+//    script dies with nothing on screen. `n % 10 === 0` did exactly that. Every
+//    "%" is escaped as %25, and the finished URL is decoded and checked.
 //
-// 2. The URL is forced to pure ASCII first. Non-ASCII characters would be
-//    re-encoded on the way in, and the decoded result would not be the code we
-//    tested. Every non-ASCII character in the bookmarklet lives inside a string
-//    literal, so its \uXXXX escape is exactly equivalent.
+// 2. The URL is forced to pure ASCII first, because non-ASCII characters get
+//    re-encoded on the way in. They only occur inside string literals, where a
+//    \uXXXX escape means the same thing.
 //
 // Run with: node build.js
 var fs = require('fs');
 var child = require('child_process');
 
-var BACKSLASH = String.fromCharCode(92);
-
 function fail(msg) {
   console.error('build failed: ' + msg);
   process.exit(1);
 }
-
-// ------------------------------------------------- 0. version consistency
-// The release number is written by hand in three places: GTVER in
-// bookmarklet.js (stamps data-gradetally-version and the panel footer), the
-// <meta name="gradetally-version"> the update notice reads, and the badge in the
-// page footer. A release that ships two different numbers silently breaks the
-// update notice - it compares the installed number against the page's - so the
-// build refuses to run while any two disagree. Checked first, before the slow
-// minify, so the failure is instant.
-var srcText = fs.readFileSync('bookmarklet.js', 'utf8');
-var tplText = fs.readFileSync('index.template.html', 'utf8');
-
-function versionIn(label, text, re) {
-  var m = text.match(re);
-  if (!m) fail(label + ' not found');
-  return m[1];
+function mustParse(code, label) {
+  try {
+    new Function(code);
+  } catch (e) {
+    fail(label + ' is not valid JavaScript - ' + e.message);
+  }
 }
-var vSrc = versionIn('GTVER in bookmarklet.js', srcText, /var GTVER='([^']+)'/);
-var vMeta = versionIn('meta[name=gradetally-version] in index.template.html', tplText, /<meta name="gradetally-version" content="([^"]+)"/);
-var vBadge = versionIn('footer version badge in index.template.html', tplText, />(v[0-9.]+) \u00b7 no backend/);
-vBadge = vBadge.slice(1); // the badge carries a "v" prefix the others do not
-if (vSrc !== vMeta || vMeta !== vBadge) {
-  fail('version mismatch: bookmarklet.js GTVER=' + vSrc +
-       ', meta=' + vMeta + ', footer badge=' + vBadge);
-}
-console.log('version consistency : ' + vSrc + ' in all three places');
 
-// ---------------------------------------------------------------- 1. minify
-console.log('minifying bookmarklet.js ...');
-// One shell string (not an args array) so this works the same in cmd.exe,
-// PowerShell and bash, and so Node does not warn about unescaped args.
+// ---------------------------------------------------------------- 1. version
+// GTVER is the only hand-written version. The page gets it from here, so the
+// update notice can never compare against a number someone forgot to bump.
+var version = (fs.readFileSync('bookmarklet.js', 'utf8').match(/var GTVER='([^']+)'/) || [])[1];
+if (!version) fail('GTVER not found in bookmarklet.js');
+
+// ----------------------------------------------------------------- 2. minify
+// One shell string, so this works the same in cmd.exe, PowerShell and bash. The
+// major version is pinned so that a new terser cannot change the output unseen.
 var t = child.spawnSync(
-  'npx --yes terser bookmarklet.js --compress --mangle -o bookmarklet.min.js',
+  'npx --yes terser@5 bookmarklet.js --compress passes=2 --mangle --format ascii_only -o bookmarklet.min.js',
   { stdio: 'inherit', shell: true }
 );
 if (t.status !== 0) fail('terser exited with code ' + t.status);
 
-// ------------------------------------------------- 2. force the build to ASCII
-function toAscii(s) {
-  return s.replace(/[^\x20-\x7E]/g, function (ch) {
-    return BACKSLASH + 'u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
-  });
-}
+var js = fs.readFileSync('bookmarklet.min.js', 'utf8').trim().replace(/^javascript:/, '');
+if (/[^\x20-\x7E]/.test(js)) fail('bookmarklet.min.js is not plain ASCII');
+mustParse(js, 'bookmarklet.min.js');
 
-var min = fs.readFileSync('bookmarklet.min.js', 'utf8').trim();
-var ascii = toAscii(min);
-if (ascii !== min) {
-  fs.writeFileSync('bookmarklet.min.js', ascii + '\n');
-  console.log('escaped ' + (min.length - ascii.length ? 'non-ASCII characters' : '') + ' in bookmarklet.min.js to pure ASCII');
-}
-if (/[^\x20-\x7E]/.test(ascii)) fail('bookmarklet.min.js is still not ASCII');
-
-var js = ascii.indexOf('javascript:') === 0 ? ascii.slice('javascript:'.length) : ascii;
-
-// A minified build that does not parse can never be debugged from the browser,
-// so refuse to emit anything at all.
-try {
-  new Function(js);
-} catch (e) {
-  fail('bookmarklet.min.js is not valid JavaScript - ' + e.message);
-}
-
-// ---------------------------------------------------------------- 3. the URL
+// -------------------------------------------------------------------- 3. URL
 var url = 'javascript:' + js.replace(/%/g, '%25');
+var decoded = decodeURIComponent(url).slice('javascript:'.length);
+if (decoded !== js) fail('decoding the URL did not give the bookmarklet back');
 
-if (/[^\x20-\x7E]/.test(url)) fail('URL is not ASCII');
-var badPercent = url.match(/%(?!25)/g);
-if (badPercent) fail(badPercent.length + ' unescaped percent sign(s) would be decoded by the browser');
-
-// Prove the URL round-trips: decode it exactly as the browser will before it
-// executes, and check the result is still the code we tested.
-var decoded = decodeURIComponent(url.slice('javascript:'.length));
-if (decoded !== js) fail('decoding the URL did not reproduce the bookmarklet');
-try {
-  new Function(decoded);
-} catch (e) {
-  fail('the decoded bookmarklet is not valid JavaScript - ' + e.message);
-}
-console.log('decoded URL is byte-identical to bookmarklet.min.js and parses');
-
-// ------------------------------------------------------------ 4. landing page
-var attr = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-var tpl = fs.readFileSync('index.template.html', 'utf8');
+// ------------------------------------------------------------------- 4. page
+// The notes in the template are for whoever edits it, so HTML and CSS comments
+// stay out of what visitors download.
+var page = fs.readFileSync('index.template.html', 'utf8')
+  .replace(/<!--[\s\S]*?-->\n?/g, '')
+  .replace(/<style>[\s\S]*?<\/style>/, function (css) {
+    return css.replace(/[ \t]*\/\*[\s\S]*?\*\/\n?/g, '');
+  })
+  .replace(/\{\{VERSION\}\}/g, version);
+if (page.indexOf('{{') !== -1) fail('a template placeholder was left unfilled');
+if (page.indexOf('content="' + version + '"') === -1) fail('the version did not reach index.html');
 
 var anchor = '<a id="gradetally-bookmarklet" class="drag-btn" href="#"';
-if (tpl.indexOf(anchor) === -1) fail('bookmarklet anchor not found in index.template.html');
-
-// Function replacer, NOT a string: the bookmarklet contains "$&" and a string
-// replacement would expand it to the matched text, corrupting the URL.
-var out = tpl.replace(anchor, function () {
-  return '<a id="gradetally-bookmarklet" class="drag-btn" href="' + attr + '"';
+if (page.split(anchor).length !== 2) fail('expected one bookmarklet button in index.template.html');
+var button = anchor.replace('#', function () {
+  return url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 });
+// A function, not a string: the bookmarklet contains "$&", which a string
+// replacement would expand into the matched text.
+page = page.replace(anchor, function () { return button; });
+if (page.indexOf(button) === -1) fail('the bookmarklet URL was not injected intact');
 
-if (out.indexOf('href="' + attr) === -1) fail('bookmarklet URL was not injected intact');
-if (out.indexOf('__BOOKMARKLET__') !== -1) fail('an unreplaced template placeholder is still in index.html');
-
-var inPage = out.slice(out.indexOf('href="' + attr) + 6, out.indexOf('href="' + attr) + 6 + attr.length);
-if (inPage !== attr) fail('the URL in index.html does not match bookmarklet.raw.txt');
-
-fs.writeFileSync('index.html', out);
+fs.writeFileSync('index.html', page);
 fs.writeFileSync('bookmarklet.raw.txt', url + '\n');
 
-console.log('bookmarklet.raw.txt : ' + url.length + ' chars, ASCII, every % escaped');
-console.log('index.html          : ' + out.length + ' bytes');
+console.log('GradeTally v' + version);
+console.log('bookmarklet.raw.txt : ' + url.length + ' chars');
+console.log('index.html          : ' + page.length + ' bytes');

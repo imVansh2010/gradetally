@@ -1,303 +1,277 @@
 # GradeTally
 
 A bookmarklet that calculates hypothetical grades on StudentVUE. Click it on a
-class gradebook and a panel opens over the page: add an assignment, tweak a
-category, or change a score, and the overall grade updates as you type.
-Everything runs locally in your tab. Nothing is saved, and nothing is sent
-anywhere.
+class gradebook and a panel opens over the page. Add an assignment, change a
+score or adjust a category weight, and the projected grade updates as you type.
+It all runs in your tab, and your grades aren't saved or sent anywhere.
+
+GradeTally is an independent project. It is not affiliated with, endorsed by, or
+sponsored by Edupoint Educational Systems.
 
 ## Using it
 
-1. Open <https://gradetally.vercel.app/> in a browser on a laptop or desktop.
-2. Drag the GradeTally button onto the bookmarks bar. `Ctrl + Shift + B` shows the bar.
+1. Open <https://gradetally.vercel.app/> on a laptop or desktop.
+2. Drag the GradeTally button onto your bookmarks bar. If the bar is hidden,
+   `Ctrl + Shift + B` shows it (`⌘ + Shift + B` on a Mac).
 3. Open a class gradebook in StudentVUE and click the GradeTally bookmark.
 
-It runs from a bookmarks bar, so phones and tablets cannot use it.
+It has to run from a bookmarks bar, so it doesn't work on phones or tablets.
 
 ## How the grade is worked out
 
-Two totals are always computed, and both appear in the panel header:
+GradeTally always computes two totals and shows both at the top of the panel:
 
 - **Total points**: total earned divided by total possible.
 - **Weighted**: each category's own percentage, averaged by the category weights.
 
-The toggle picks which one drives the big number. It always opens on **weighted**
-whenever the class has any category weight, because a class graded by category is
-not graded by its raw point totals - showing total points as a default would
-overstate the grade. Total points is what you see only when you switch to it, or
-when the page carries no weights at all and weighted has nothing to compute from.
-A category with a 0 or blank weight is left out of the weighted total.
+The toggle picks which one drives the big number. If the class has any category
+weights, the panel opens on **weighted**, because that's how the class is
+actually graded and total points can make the grade look better than it is. If
+the page has no weights, it opens on total points. A category with a 0 or blank
+weight is left out of the weighted total.
 
-The numbers are read from the **Points** column, not the **Score** column beside
-it. Synergy prints both, and they can disagree - a late penalty, extra credit, a
-rubric scaled to a different point value - and points are what the grade actually
-totals. Score is only read when the page has no Points column at all.
+The numbers come from the **Points** column. Synergy (the system behind
+StudentVUE) also prints a **Score** column, and the two can disagree because of a
+late penalty, extra credit, or a rubric on a different scale. Points are what the
+grade adds up, so Score is only read when there is no Points column.
 
-The big number also carries a letter, and every cut-off sits on a half point:
-92.5% is an A, 89.5% an A-, and so on down the scale. That is deliberate — a
-grade rounds to the nearest whole percent before it takes a letter, so a 92.5
-belongs with the 93s, not below them.
+An assignment with no score yet is listed but not counted. A blank means "not
+graded", and counting it as a zero would wreck the grade.
 
-Schools run different StudentVUE versions, so GradeTally assumes nothing about the
-markup. It scans tables, ARIA grids and row groups inside every frame it can
-read, scores each candidate on how much it looks like a gradebook, and parses
-the winner. Category weights come from the
-"Grade Calculation Summary" table when it exists; otherwise from the totals row.
+If the Points column says "Dropped", that score is left out of both totals. The
+assignment stays in the list with its score crossed out and a "Dropped" label, so
+you can see why it isn't counting, and the line under the big number says how many
+are dropped. Click "Include" on that row to count it in the
+projected grade, and "Drop" to leave it out again. On a page with no Points column, GradeTally
+looks for the word in the Score column.
 
-**Why it reads the screen rather than the gradebook's own data.** Synergy holds
-the same assignment list GradeTally reads, so a probe was run on a live class to
-see whether reading that list would be more exact than reading the page. On this
-district's portal it would not. The computed grade object is never built at all -
-`AssignmentsGridWhatIfCalcObject` is absent, because Synergy withholds its what-if
-calculator from classes on an "interpretation scale" - and what is left is the
-assignment grid, whose rows carry the same display strings the page already
-shows (`"10 out of 10.0000"`, `"11.0000 Points Possible"`). Reading them would be
-swapping one string-parsing job for another, on a less-proven path, so the page
-stays the source.
+Letter cut-offs sit on half points: 92.5% is an A, 89.5% is an A-, and so on.
+Grades get rounded to the nearest whole percent before they get a letter, so a
+92.5 belongs with the 93s.
 
-**One hard limit that follows from it.** The grid is configured
-`paging: {enabled: true, pageSize: 100}`, so StudentVUE renders 100 assignment
-rows per page. A class with more than 100 assignments in a grading period would
-be read from its first page only, and the total would come out short - a scheme
-GradeTally cannot detect from the page, and cannot correct, because it makes no
-network request and so cannot ask for page 2. No class here is within an order of
-magnitude of that, and the panel would have to guess at a pager's wording to warn
-about it, so it is recorded here rather than half-guarded in code.
+### Finding the gradebook
+
+Schools run different versions of StudentVUE, so GradeTally doesn't assume much
+about the markup. It looks through tables, ARIA grids and row groups in every
+frame it can read, scores each one on how much it looks like a gradebook, and
+parses the winner. Weights come from the "Grade Calculation Summary" table, or
+failing that, from text on the page like "Homework - 30%".
+
+### Why it reads the screen
+
+Synergy keeps the same assignment list in memory, so I ran a probe on a live
+class to see if reading that would be more exact. On my district's portal it
+wouldn't be. The computed grade object (`AssignmentsGridWhatIfCalcObject`) is
+never built, because Synergy withholds its own what-if calculator from classes on
+an "interpretation scale". What's left is the assignment grid, and its rows hold
+the same display strings the page shows (`"10 out of 10.0000"`,
+`"11.0000 Points Possible"`). That would mean parsing the same strings through a
+less proven route, so GradeTally sticks with the page.
+
+### Known limit: 100 assignments
+
+StudentVUE's grid shows 100 assignments per page (`paging: {enabled: true,
+pageSize: 100}`). In a class with more than that in one grading period, GradeTally
+would only see the first page and the total would be wrong. It can't fetch page 2
+because it makes no network requests, and it can't reliably tell that a page 2
+exists. No class I've seen comes anywhere near 100, so I've left it as a
+documented limit.
 
 ## Tech stack
 
-No frameworks, no dependencies, no server: the whole thing is plain JavaScript,
-HTML and CSS.
+Plain JavaScript, HTML and CSS, with no frameworks, dependencies or server.
 
-- **Bookmarklet**: vanilla JavaScript in one file. The panel is built with DOM
-  APIs rather than a framework so the entire thing can minify down to a URL a
-  browser runs from a bookmark.
-- **Build**: plain Node, no packages to install. The only external tool is
-  terser, fetched by `npx` on the first run to minify `bookmarklet.js`.
-- **Hosting**: a static `index.html` on Vercel. Nothing runs server-side.
-- **Tests**: a local Node harness (`mktest.js`, not in this repo) run against
-  both the source and the shipped build.
+- **Bookmarklet**: one file of vanilla JavaScript. The panel is built with DOM
+  APIs so the whole thing can be minified into a URL that runs from a bookmark.
+- **Build**: plain Node with nothing to install. The one outside tool is terser,
+  which `npx` fetches on the first run.
+- **Hosting**: a static `index.html` on Vercel.
+- **Tests**: a local Node harness (`mktest.js`, not in this repo) that runs
+  against both the source and the shipped build.
 
 ## Files
 
 Edit these:
 
-- `bookmarklet.js`: the whole bookmarklet. Page parsing, grade maths, panel UI.
-- `index.template.html`: the landing page, with a placeholder where the
-  bookmarklet URL is injected.
-- `build.js`: the build script. Plain Node, no dependencies.
-- `make-favicon.js`: draws the brand mark into the three icon files. Edit the
-  numbers at the top rather than an image editor, then re-run it.
-- `robots.txt`, `sitemap.xml`: served from the site root as-is. `robots.txt`
-  allows everything (Google must be able to fetch the favicon files itself)
-  and points crawlers at the one-entry sitemap.
+- `bookmarklet.js`: the whole bookmarklet, meaning page parsing, grade math and
+  the panel.
+- `index.template.html`: the landing page. The build fills in the bookmarklet URL
+  and the version.
+- `build.js`: the build script.
+- `make-favicon.js`: draws the logo into the three icon files. To change the icon,
+  edit the numbers at the top and run it again.
+- `robots.txt`, `sitemap.xml`: served as they are. `robots.txt` allows everything,
+  since Google has to be able to fetch the favicon files, and points to the
+  one-page sitemap.
 
-Generated, do not edit:
+Don't edit these, they're generated:
 
-- `index.html`: the built page with the bookmarklet embedded. This is the file
-  you host; what is live at <https://gradetally.vercel.app/> is this file.
-- `bookmarklet.min.js`, `bookmarklet.raw.txt`: intermediates from the same build.
-- `favicon.ico`, `favicon-192.png`, `apple-touch-icon.png`: the site's icons,
-  from `node make-favicon.js`. They are committed because they are what search
-  engines and browsers fetch.
+- `index.html`: the built page with the bookmarklet inside. This is the file
+  that's live at <https://gradetally.vercel.app/>.
+- `bookmarklet.min.js`, `bookmarklet.raw.txt`: the minified code and the URL made
+  from it. Not committed.
+- `favicon.ico`, `favicon-192.png`, `apple-touch-icon.png`: the icons, from
+  `node make-favicon.js`. These are committed because browsers and search engines
+  fetch them.
 
 ## Build
 
-Node is the only requirement. There is no `package.json` and nothing to install
-(the minifier is fetched by `npx` on the first run).
+You only need Node. There is no `package.json`.
 
 ```bash
 node build.js
 ```
 
-Run that after editing `bookmarklet.js` or `index.template.html`. It refuses to
-run at all while the version differs between `GTVER`, the `gradetally-version`
-meta tag and the footer badge (three hand-edited places that must move
-together), then minifies, escapes the URL and refuses to write `index.html`
-unless the bookmarklet URL decodes back to code that still parses. That check
-exists because a `javascript:` URL is percent-decoded before the browser runs
-it, which is how a dead bookmarklet once shipped. Deploying is then just the
-rebuilt `index.html`, which is what Vercel serves.
+Run it after editing `bookmarklet.js` or `index.template.html`. It minifies the
+bookmarklet, turns it into a URL, strips the template's HTML and CSS comments,
+and writes `index.html`. To deploy, push the rebuilt `index.html` and Vercel
+serves it.
+
+The build won't write anything unless the URL decodes back to the exact code it
+started from. Browsers percent-decode a `javascript:` URL before running it, and I
+once shipped a dead bookmarklet because of that.
 
 ## Shipping an update
 
-A bookmarklet cannot update itself. Its URL is copied into the bookmarks bar at
-install time and no page is allowed to rewrite a bookmark, so an installed copy
-stays on the version it was installed at, and the user has to drag the button
-across again.
+A bookmarklet can't update itself. Its URL is copied into the bookmarks bar when
+you install it, and no page is allowed to change a bookmark afterwards. To get a
+new version, you have to drag the button up again.
 
-What the landing page can do is notice that this is needed. When the button is
-dragged - or its link copied - the version the page ships is written to
-`localStorage`. The next visit compares that record with the version the page is
-now serving, and if they differ the install card says so: *"GradeTally v2.1 is
-out. The copy in your Bookmarks Bar is v2.0. Drag the button above onto the bar
-again and replace the old bookmark to update it."* Dragging it again clears the
-notice.
+The landing page can at least tell you when that's needed. When you drag the
+button or copy its link, the page saves its version number in `localStorage`. If a
+later visit finds a different version, the install card says so, and dragging the
+button again clears the message. Nothing is sent anywhere. The record belongs to
+one browser, so someone who installed in a different browser, or never comes back
+to the site, won't see it.
 
-The release before the rename wrote its record under the tool's old name. The
-page reads that key once, so a bookmark installed before the rename is still
-told it is out of date instead of being silently stranded, and it deletes the
-old record as soon as the new one is written.
+The page also checks the key used before the project was renamed, so bookmarks
+from back then still get the message.
 
-It is local only: no cookie, no request, nothing sent. The record is per
-browser, so a bookmark installed in one browser cannot be seen from another and
-simply gets no notice, and a visitor who never returns to the site cannot be
-warned at all.
+To release a version, change `GTVER` at the top of `bookmarklet.js` and run
+`node build.js`. That's the only place the version is written. The build copies it
+into the page, and the panel shows it in its footer.
 
-Bump the version in all three places when shipping a release, then
-`node build.js`:
-
-- `bookmarklet.js`: `GTVER` at the top of the file. It is the only version
-  string in there - it stamps `data-gradetally-version` on the panel and prints
-  the version in the panel footer.
-- `index.template.html`: the `<meta name="gradetally-version">` the notice reads.
-- `index.template.html`: the badge in the footer.
-
-The panel footer also carries the version and a link back to the site, for
-anyone whose copy is misbehaving: they open the site in a new tab and drag the
-button across again. A bookmarklet that runs on a foreign page cannot reach
-anything of ours by itself, so a click that opens the site is the only route
-left that does not turn every open into a network request.
+The panel footer also has a "Not working? Update it" link to the site, for anyone
+whose copy is misbehaving. The panel can't check for updates itself without making
+a network request every time it opens, and I don't want it to do that.
 
 ## The whole schedule
 
-The page you land on when you click Grade Book - before opening a class - lists
-every class with the mark StudentVUE is showing for it. That is the only page in
-the portal that holds more than one class at once, so it is the one place an
-overview of the whole schedule can come from, and GradeTally reads it as exactly
-that: period, course and mark, one line per class.
+When you click Grade Book, the first page lists every class with its current mark.
+It's the only page in the portal that shows more than one class, so GradeTally
+turns it into an overview with the period, course and mark on one line each.
 
-It deliberately reads no weights, no grade and no class name from that page,
-because no single class is open there to attribute any of them to. Read as a
-gradebook it went badly wrong once: the category weights of all eight classes
-were merged into one set (picking up a `NaN` key from a stray cell), a 100% page
-grade was invented out of the class rows, and the panel announced "nothing is
-posted for this class yet" while no class was open at all.
+It doesn't read weights, a grade or a class name there, because no single class is
+open. An early version treated that page as a gradebook and got it badly wrong: it
+merged the weights of all eight classes, made up a 100% grade, and said "nothing
+is posted for this class yet" with no class open.
 
-A class list is only acted on when it holds at least two classes, and its
-markers - `data-guid` groups carrying a `.course-title` and a `span.mark` - do
-not appear anywhere on a class gradebook, so the two pages can never be confused
-for each other. Open a class, let it load, then click the bookmark again to run
-what-ifs on it.
+GradeTally only treats a page as the class list if it finds at least two classes
+marked up the way that page does it: `data-guid` groups holding a `.course-title`
+and a `span.mark`. None of that appears on a class gradebook, so the two can't be
+mixed up. To try what-ifs, open a class, let it load, and click the bookmark
+again.
 
 ## Off StudentVUE
 
-The panel only reads StudentVUE. Opened anywhere else it shows the short route
-back to a gradebook (sign in, Grade Book, pick a class, click the bookmark
-again) rather than an empty gradebook or a set of controls that cannot do
-anything on that page. It decides which of the two to show from signals the
-portal writes itself: its hostname, its page title, its globals, its element ids
-and its script names.
+If you open the panel on any other site, it shows how to get back to a gradebook
+instead of an empty calculator. It recognizes the portal by things the portal
+writes itself: the hostname, page title, globals, element ids and script names.
 
-The portal also names an advisory class in its focus payload before any class has
-been picked, and always has one in its class list. That name is never used, since
-the class it belongs to is not the one on screen: with no class open the panel
-says "No class selected", and a class with nothing posted yet still shows the
-class the portal named.
+The portal always lists an advisory class, and names it in the page data before
+you've picked anything. GradeTally never uses that name, since it isn't the class
+on screen. With no class open the panel says "No class selected". A class with
+nothing posted yet still shows its own name.
 
 ## Search and structured data
 
-The `<title>` and `meta description` in `index.template.html` are written for a
-search result, not for the page: the title leads with the tool's own name and
-then the job it does ("grade calculator"), and the description says what the
-calculator does and closes on the trust facts. It is 152 characters, inside the
-~155 a result shows before Google truncates.
+The `<title>` and `meta description` in `index.template.html` are written for
+search results. The title is the tool's name plus what it is ("Grade Calculator").
+The description is 152 characters, which fits in the roughly 155 Google shows.
 
-Neither carries the name of the portal the tool reads, and that is a rule, not a
-preference. StudentVUE is Edupoint's registered mark, and using it as this
-product's descriptor turns their mark into a search hook for someone else's
-product. The portal is named in the body copy, where it says what GradeTally
-works with, and nowhere in the title, the description, the Open Graph or Twitter
-cards, or the structured data - `alternateName` follows the same rule. Keep any
-new metadata on that side of the line.
+**Neither one names the portal, and that's a rule.** StudentVUE is Edupoint's
+registered mark, and using it to describe this product would turn it into a search
+hook for someone else's tool. The body text can name it to say what GradeTally
+works with. The title, description, Open Graph and Twitter tags, and structured
+data (including `alternateName`) can't. Keep new metadata to the same rule.
 
-Nothing in the title, the description or the structured data says the grade
-"updates". It reads as a claim that the real grade changed, which is the one
-thing GradeTally never does, so both say what the grade *would be* instead, and the
-schema names that distinction outright.
+None of that text should suggest the real grade changes, either. It says what the
+grade *would be*, and the structured data spells out that the real one is never
+touched.
 
-The canonical link names `https://gradetally.vercel.app/` as the one URL for this
-site, so Vercel's per-deployment hostnames do not compete with it.
+The canonical link points to `https://gradetally.vercel.app/` so Vercel's
+per-deployment URLs don't compete with it.
 
-The favicon is real files rather than an inline SVG for one reason: the icon in
-a search result has to be a real file that Google can crawl, in BMP, GIF, ICO,
-PNG, JPEG, PPM or TIFF. SVG is not on that list, and a `data:` URI has no URL to
-fetch, so the SVG icon that looked right in a browser tab left Google showing the
-default globe. `favicon.ico` covers the path browsers request by default and
-`favicon-192.png` is the one Google reads, since it asks for something larger
-than 48x48. `apple-touch-icon.png` is what iOS shows when the page is saved to a
-home screen: a full-bleed 180px tile, because iOS renders transparent corners
-black. All are generated by `node make-favicon.js`, and all live at fixed URLs
-because Google warns that a favicon URL which moves may be ignored.
+The favicon is a set of real files because Google won't use an SVG or a `data:`
+URI in search results. When the icon was an inline SVG, it looked fine in a tab and
+showed up as the default globe on Google. `favicon.ico` is the path browsers ask
+for by default, `favicon-192.png` is the one Google reads (it wants something
+larger than 48x48), and `apple-touch-icon.png` is a full-bleed 180px tile because
+iOS fills transparent corners with black. Keep their URLs the same, since Google
+may ignore a favicon that moves.
 
-The same head carries the Google Search Console verification tag. Google offers
-an HTML file at the site root as an alternative; the meta tag was kept instead,
-because it lives in the file that is already the source of truth and leaves no
-stray file to lose on a host that serves this repo's root directly. Google
-re-checks it periodically, so deleting the tag un-verifies the property.
+The head also has the Google Search Console verification tag. Google checks it
+again from time to time, so deleting it un-verifies the site.
 
-The structured data is a two-node `@graph`: a `WebSite` and the
-`SoftwareApplication` describing the tool as a free educational web app. It makes
-no claims we cannot support - no `aggregateRating`, no `review`, no screenshot,
-no `softwareVersion`. Two of those are deliberate and should stay that way: an
-invented rating is a structured-data guidelines violation rather than a
-shortcut, and a `softwareVersion` would add a fourth place to bump on every
-release, where a stale version claim is worse than no claim.
+The structured data has two nodes, a `WebSite` and the `SoftwareApplication` it
+describes. It has no `aggregateRating` or `review` because there aren't any real
+ones, and inventing them breaks Google's guidelines.
 
 ## Analytics
 
-The page loads Umami Cloud, cookieless pageviews plus the drag/copy events. Test
-traffic is kept out of those numbers with switches that are Umami's own, not a
-fork of its script:
+The landing page uses Umami Cloud for cookieless pageviews, plus an event when
+someone drags the button or uses a copy button. The bookmarklet itself has no
+analytics.
 
-- `data-domains="gradetally.vercel.app"` on the script tag is the main one. The
-  tracker only reports from that hostname, so localhost previews, `file://`
-  opens and `*.vercel.app` deployment URLs are all silent. This is what keeps
-  automated testing out of the stats with no per-test setup.
-- `data-do-not-track="true"` makes the tracker obey the browser's Do Not Track
-  setting. Delete the attribute if every non-test visit must count.
-- `localStorage['umami.disabled']` is a kill switch the tracker checks before
-  every send. Two ways to flip it, both in the small inline snippet above the
-  script tag: browsers driving automation (`navigator.webdriver`) set it
-  themselves, and a person testing by hand sets it by opening the live site
-  once with `?no-analytics` in the URL. `?analytics-on` turns tracking back on.
+These settings keep test traffic out of the numbers. The switches are Umami's own,
+and a small inline script above its tag flips the last one:
 
-So the rule of thumb: test on localhost or a preview URL and nothing is ever
-sent; if a test has to run on the real domain, use `?no-analytics` in that
-browser first. Real visitors on the real domain are unaffected - the tracker
-never sees a switch that would silence them.
+- `data-domains="gradetally.vercel.app"` on the script tag means only the live site
+  reports. Localhost, `file://` and preview deployments send nothing.
+- `data-do-not-track="true"` respects the browser's Do Not Track setting. Remove it
+  if you need to count every visit.
+- `localStorage['umami.disabled']` switches tracking off for one browser. Automated
+  browsers (`navigator.webdriver`) set it themselves. To set it by hand, open the
+  live site once with `?no-analytics` in the URL. `?analytics-on` undoes it.
+
+So test on localhost or a preview URL, and if you have to test on the live site,
+open it with `?no-analytics` first.
 
 ## Test
 
-There is a local test harness covering the parse paths, run against both the
-readable source and the built file:
+The test harness runs against both the readable source and the built file:
 
 ```bash
-node mktest.js                           # against the readable source
-node mktest.js bookmarklet.min.js -min   # against the shipped build
+node mktest.js                           # the readable source
+node mktest.js bookmarklet.min.js -min   # the shipped build
 ```
 
-It is not in this repo. Each run writes `test-run*.html`; open one in a browser
-and it prints its assertions, ending in `ALL CHECKS PASSED` or a list of
+It isn't in this repo. Each run writes a set of `test-run*.html` pages. Open one in
+a browser and it lists its checks, ending in `ALL CHECKS PASSED` or a list of
 failures.
 
-The fixtures are hand-written shapes: `test-gradebook.html`, `-2`, `-3` and
-`-4`, `test-empty.html` (a page with score-shaped prose and no gradebook - it
-must report zero rows), `test-foreign.html` (not the portal at all: the guide must
-show and every gradebook section must stay hidden) and the built `index.html`
-itself, which is the densest score-shaped non-portal page there is - the parser
-once read four fake assignments and an 88% grade out of it.
+The fixtures are all written by hand:
 
-`test-gradebook-4.html` is the Score-versus-Points fixture: both columns are
-present and disagree, the page's own grade is the *total points* number, and the
-panel still has to open on weighted and read points. It also carries the one
-Points cell shape that had no fixture: `11.0000 Points Possible`, possible points
-with a label and no earned side, which must stay ungraded rather than reading as
-11 out of 11.
+- `test-gradebook.html`, `-2` and `-3` are plain gradebook tables: weighted,
+  unweighted, and with ungraded assignments.
+- `test-gradebook-4.html` has Score and Points columns that disagree. The panel has
+  to read Points and open on weighted, even though the page's own grade matches
+  total points. It also has a cell reading `11.0000 Points Possible`, which is an
+  ungraded assignment and not 11 out of 11.
+- `test-gradebook-devexpress.html` copies the structure of the real portal, with
+  the header row in a separate table and the weights in a hidden panel.
+- `test-gradebook-dropped.html` marks scores as dropped in several ways, and has an
+  ordinary assignment with "Dropped" in its name that still has to count.
+- `test-empty.html` has text that looks like scores but no gradebook. It has to
+  come back with zero rows.
+- `test-foreign.html` isn't the portal at all, so only the guide should show.
+- The built `index.html` is tested the same way. The parser once found four fake
+  assignments and an 88% grade in it.
 
-**No fixture may be a real gradebook page.** A saved copy is a student's
-education record, so it stays out of this project entirely: every capture and
-every fixture built from one has been deleted.
+**Never use a real gradebook page as a fixture.** A saved copy is a student's
+education record. Every capture, and every fixture built from one, has been
+deleted from this project. If you need to cover new markup, copy the structure by
+hand and make up the names, ids and scores.
 
 ## License
 
