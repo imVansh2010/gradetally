@@ -145,6 +145,9 @@
   :root{--primary:#0D9488;--primary-dark:#0F766E;--secondary:#14B8A6;--accent:#EA580C;--bg:#F0FDFA;--bg-alt:#FFFFFF;--fg:#134E4A;--card:#FFFFFF;--muted:#E8F1F4;--muted-fg:#475569;--border:#99F6E4;--border-neutral:#E2E8F0;--destructive:#DC2626}
   *,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}[hidden]{display:none!important}
   body{margin:0;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg);line-height:1.5;font-size:16px}
+  /* The dots in the ? and ! icons are near-zero-length lines, which only show
+     with round caps. */
+  svg{stroke-linecap:round;stroke-linejoin:round}
   a{color:inherit;text-decoration:none}.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
   header{position:sticky;top:0;z-index:30;background:rgba(240,253,250,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
   /* Anchor jumps. The header is sticky and 53px tall (52px nav + its border), so
